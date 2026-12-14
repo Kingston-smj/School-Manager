@@ -23,7 +23,7 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
 const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),N=n=>'₦'+Number(n).toLocaleString('en-NG');
 const qs=new URLSearchParams(location.search),REF=qs.get('reference')||qs.get('trxref')||'';
 let CODEV=localStorage.getItem('res_adm')||'',INFO=null,ERR='',MSG='',DONE=null,PLAN='term',BUSY=0;
-async function api(a,x){const r=await fetch('/.netlify/functions/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,s:SID(),code:CODEV,...x})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.error||'Server error ('+r.status+')'),{st:r.status});return j}
+async function api(a,x){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,s:SID(),code:CODEV,...x})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.error||'Server error ('+r.status+')'),{st:r.status});return j}
 async function verify(){for(let i=0;i<6;i++){const j=await api('pay_check',{ref:REF});if(j.ok){DONE=j;return}if(!j.pending){ERR=j.error||'Payment not confirmed';return}await new Promise(r=>setTimeout(r,2500))}ERR='Payment not confirmed yet. If your money was taken, it will be added automatically within a few minutes.'}
 async function init(){if(!CODEV)return draw();BUSY=1;draw();try{if(REF){await verify();history.replaceState(null,'',location.pathname)}INFO=await api('pay_info',{})}catch(e){ERR=e.message;if(e.st==401)CODEV=''}BUSY=0;draw()}
 function go(){const s=$('#sid').value,c=$('#ac').value.trim();if(!c)return;if(!setSchool(s))return;CODEV=c;ERR='';init()}

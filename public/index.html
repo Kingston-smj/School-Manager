@@ -10,36 +10,72 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 body{display:flex;flex-direction:column}
-#bar{display:flex;gap:5px;overflow-x:auto;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px;background:var(--bar);border-bottom:1px solid var(--bd);flex:0 0 auto}
-#bar button{flex:1 0 auto;white-space:nowrap;border:1px solid var(--bd);background:transparent;color:var(--mu);border-radius:10px;padding:8px 10px;font:600 12.5px inherit;font-family:inherit;cursor:pointer}
-#bar button.on{color:#fff;border-color:transparent}
-#bar button[data-a=results].on{background:#4f46e5}
-#bar button[data-a=billing].on{background:#0f766e}
-#bar button[data-a=idcards].on{background:#b45309}
-#bar button[data-a=lessons].on{background:#15803D}
-#bar button[data-a=attendance].on{background:#047857}
-#bar button[data-a=pay].on{background:#15803D}
+#top{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;background:var(--bar);border-bottom:1px solid var(--bd);flex:0 0 auto}
+#ham{display:flex;align-items:center;gap:8px;border:1px solid var(--bd);background:transparent;color:var(--tx);border-radius:10px;padding:8px 10px;font:600 13px inherit;cursor:pointer}
+#ham .bars{width:16px;height:12px;display:flex;flex-direction:column;justify-content:space-between}
+#ham .bars i{display:block;height:2px;background:currentColor;border-radius:1px}
+#title{font-size:16px}
+#shade{position:fixed;inset:0;background:rgba(10,12,24,.45);z-index:20}
+#shade[hidden]{display:none}
+#side{position:fixed;top:0;left:0;bottom:0;width:min(280px,86vw);background:var(--bar);color:var(--tx);z-index:21;padding:calc(14px + env(safe-area-inset-top,0px)) 12px 16px;overflow:auto;box-shadow:8px 0 28px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:4px}
+#side[hidden]{display:none}
+#side .sec{margin:12px 4px 4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
+#side button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;color:var(--tx);border-radius:10px;padding:11px 10px;font:600 15px inherit;cursor:pointer}
+#side button.on{color:#fff}
+#side button[data-a=results].on{background:#4f46e5}
+#side button[data-a=billing].on{background:#0f766e}
+#side button[data-a=idcards].on{background:#b45309}
+#side button[data-a=lessons].on{background:#15803D}
+#side button[data-a=attendance].on{background:#047857}
+#side button[data-a=pay].on,#side button[data-a=tools].on,#side button[data-a=set].on{background:#4f46e5}
+#side button[hidden]{display:none}
 #fr{flex:1 1 auto;position:relative;min-height:0}
 iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg);display:none}
 iframe.on{display:block}
 #sub{flex:0 0 auto;padding:8px 12px;font:600 13px system-ui,sans-serif;background:#fef3c7;color:#92400e;display:flex;gap:10px;align-items:center;justify-content:space-between}#sub[hidden]{display:none}#sub.bad{background:#fee2e2;color:#991b1b}#sub a{background:#15803D;color:#fff;border-radius:8px;padding:6px 12px;text-decoration:none;white-space:nowrap}
+#gate{flex:1;display:flex;align-items:center;justify-content:center;padding:24px 16px}#gate[hidden]{display:none}
+#gate form{width:min(380px,100%);background:var(--bar);border:1px solid var(--bd);border-radius:20px;padding:22px 18px;text-align:center}
+#gate h1{margin:0 0 6px;font-size:22px}#gate .mu{color:var(--mu);margin:0 0 12px;font-size:14px}
+#gate input,#gate button{width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--bd);border-radius:12px;padding:12px;margin:6px 0;background:var(--bg);color:var(--tx)}
+#gate button{background:#4f46e5;color:#fff;border:0;font-weight:700;cursor:pointer}
+#glm{color:#dc2626;min-height:1.2em;font-size:13px;margin:8px 0 0}
+body.signed-out #top,body.signed-out #fr,body.signed-out #sub{display:none}
 </style></head><body>
-<div id="bar">
- <button data-a="results">🎓 Results</button>
- <button data-a="billing">🧾 Billing</button>
- <button data-a="idcards">🪪 ID Cards</button>
- <button data-a="lessons">📘 Lessons</button>
- <button data-a="attendance">✅ Attendance</button>
- <button data-a="pay" id="paytab" hidden>💳 Subscription</button>
+<div id="gate" hidden>
+ <form id="gateform">
+  <h1>School Manager</h1>
+  <p class="mu">Enter your school ID and access code</p>
+  <input id="gsid" autocapitalize="none" autocomplete="off" placeholder="School ID (from your school link)">
+  <input id="glc" type="password" autocomplete="off" placeholder="Access code">
+  <button type="submit">Log in</button>
+  <p id="glm"></p>
+ </form>
 </div>
+<header id="top">
+ <button id="ham" type="button" aria-expanded="false" aria-controls="side"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Menu</button>
+ <b id="title">Results</b>
+</header>
+<div id="shade" hidden></div>
+<nav id="side" hidden>
+ <p class="sec">Apps</p>
+ <button data-a="results" type="button">🎓 Results</button>
+ <button data-a="billing" type="button">🧾 Billing</button>
+ <button data-a="idcards" type="button">🪪 ID Cards</button>
+ <button data-a="lessons" type="button">📘 Lessons</button>
+ <button data-a="attendance" type="button">✅ Attendance</button>
+ <button data-a="pay" id="paytab" type="button" hidden>💳 Subscription</button>
+ <p class="sec" id="schoolsec" hidden>School</p>
+ <button data-a="tools" id="toolstab" type="button" hidden>🪪 Tools</button>
+ <button data-a="set" id="settab" type="button" hidden>⚙️ Settings</button>
+</nav>
 <div id="sub" hidden></div>
 <div id="fr">
- <iframe id="f-results" title="School Results" data-src="/results/"></iframe>
- <iframe id="f-billing" title="School Billing" data-src="/billing/index.html"></iframe>
- <iframe id="f-idcards" title="School ID Cards" data-src="/idcards/"></iframe>
- <iframe id="f-lessons" title="Lesson Plans" data-src="/lessons/"></iframe>
- <iframe id="f-pay" title="Subscription" data-src="/pay/"></iframe>
- <iframe id="f-attendance" title="Attendance" data-src="/attendance/" allow="camera"></iframe>
+ <iframe id="f-results" title="School Results" data-src="results/"></iframe>
+ <iframe id="f-billing" title="School Billing" data-src="billing/index.html"></iframe>
+ <iframe id="f-idcards" title="School ID Cards" data-src="idcards/"></iframe>
+ <iframe id="f-lessons" title="Lesson Plans" data-src="lessons/"></iframe>
+ <iframe id="f-pay" title="Subscription" data-src="pay/"></iframe>
+ <iframe id="f-attendance" title="Attendance" data-src="attendance/" allow="camera"></iframe>
 </div>
 <script>
 function cleanSid(v){v=String(v||'').toLowerCase().replace(/[^a-z0-9-]/g,'');return v==='default'?'':v}
@@ -50,32 +86,80 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
  if(q)localStorage.setItem('res_sid',q);else localStorage.removeItem('res_sid')}catch(e){}return true}
 (function(){try{var q=new URLSearchParams(location.search).get('s');if(q){setSchool(q);history.replaceState(null,'',location.pathname+location.hash)}}catch(e){}})();
 (function(){
- var apps=['results','billing','idcards','lessons','attendance','pay'],K='school_app';
+ var apps=['results','billing','idcards','lessons','attendance','pay'],views=['results','billing','idcards','lessons','attendance','pay','tools','set'],K='school_app';
+ var names={results:'Results',billing:'Billing',idcards:'ID Cards',lessons:'Lessons',attendance:'Attendance',pay:'Subscription',tools:'Tools',set:'Settings'};
+ var side=document.getElementById('side'),shade=document.getElementById('shade'),ham=document.getElementById('ham');
+ function menu(open){
+  side.hidden=!open;shade.hidden=!open;ham.setAttribute('aria-expanded',open?'true':'false');
+ }
  function pick(){
   var h=(location.hash||'').slice(1);
-  if(apps.indexOf(h)>-1)return h;
-  try{var s=localStorage.getItem(K);if(apps.indexOf(s)>-1)return s}catch(e){}
+  if(views.indexOf(h)>-1)return h;
+  try{var s=localStorage.getItem(K);if(views.indexOf(s)>-1)return s}catch(e){}
   return 'results';
  }
+ var pendingTab=null;
+ function openResults(tab){
+  pendingTab=tab;
+  var f=document.getElementById('f-results');
+  function send(){
+   var t=pendingTab;if(!t)return;
+   try{if(f.contentWindow&&f.contentWindow.goTab){f.contentWindow.goTab(t);pendingTab=null}}catch(e){}
+  }
+  if(f.contentWindow&&f.contentWindow.goTab){send();return}
+  if(!f.dataset.arm){f.dataset.arm='1';f.addEventListener('load',send)}
+  if(!f.getAttribute('src'))f.src=f.dataset.src;
+ }
  function show(a,fromHash){
+  var app=(a==='tools'||a==='set')?'results':a,tab=a==='tools'||a==='set'?a:(a==='results'?'scores':null);
   apps.forEach(function(x){
-   var f=document.getElementById('f-'+x),b=document.querySelector('[data-a='+x+']');
-   if(x===a){if(!f.src)f.src=f.dataset.src;f.classList.add('on');b.classList.add('on')}
-   else{f.classList.remove('on');b.classList.remove('on')}
+   var f=document.getElementById('f-'+x);
+   if(x===app){if(!(tab&&x==='results')&&!f.getAttribute('src'))f.src=f.dataset.src;f.classList.add('on')}
+   else f.classList.remove('on');
   });
-  document.querySelector('meta[name=theme-color]').content=a==='pay'?'#15803D':a==='billing'?'#0f766e':a==='idcards'?'#b45309':a==='lessons'?'#15803D':a==='attendance'?'#047857':'#4f46e5';
+  views.forEach(function(x){
+   var b=document.querySelector('#side [data-a='+x+']');
+   if(b)b.classList.toggle('on',x===a);
+  });
+  document.getElementById('title').textContent=names[a]||'School';
+  document.querySelector('meta[name=theme-color]').content=a==='pay'||a==='lessons'?'#15803D':a==='billing'?'#0f766e':a==='idcards'?'#b45309':a==='attendance'?'#047857':'#4f46e5';
+  if(tab)openResults(tab);
   try{localStorage.setItem(K,a)}catch(e){}
   if(!fromHash&&location.hash.slice(1)!==a)history.replaceState(null,'','#'+a);
+  menu(false);
  }
- document.getElementById('bar').addEventListener('click',function(e){
-  var b=e.target.closest('button');if(b)show(b.dataset.a)
+ ham.addEventListener('click',function(){menu(side.hidden)});
+ shade.addEventListener('click',function(){menu(false)});
+ side.addEventListener('click',function(e){
+  var b=e.target.closest('button');if(b&&b.dataset.a)show(b.dataset.a);
  });
- addEventListener('hashchange',function(){var h=location.hash.slice(1);if(apps.indexOf(h)>-1)show(h,true)});
- show(pick());
+ addEventListener('keydown',function(e){if(e.key==='Escape')menu(false)});
+ addEventListener('hashchange',function(){var h=location.hash.slice(1);if(views.indexOf(h)>-1&&authed())show(h,true)});
+ function authed(){if(localStorage.getItem('res_adm'))return true;try{var t=JSON.parse(localStorage.getItem('res_tch')||'null');return !!(t&&t.c)}catch(e){return false}}
+ function paint(){var out=!authed();document.body.classList.toggle('signed-out',out);document.getElementById('gate').hidden=!out;if(!out)show(pick())}
+ document.getElementById('gsid').value=SID();
+ document.getElementById('glc').value=sessionStorage.getItem('res_pc')||'';
+ document.getElementById('gateform').addEventListener('submit',function(e){
+  e.preventDefault();
+  var c=document.getElementById('glc').value.trim(),sv=cleanSid(document.getElementById('gsid').value),msg=document.getElementById('glm');
+  if(!c){msg.textContent='Enter your access code';return}
+  if(sv!==SID()){sessionStorage.setItem('res_pc',c);if(setSchool(sv))location.reload();return}
+  msg.textContent='Checking…';
+  var f=document.getElementById('f-results');
+  function run(){
+   var w=f.contentWindow;
+   if(!w||!w.loginWith){msg.textContent='Sign-in is still opening. Try again.';return}
+   Promise.resolve(w.loginWith(c)).then(function(){if(!authed()&&msg.textContent==='Checking…')msg.textContent=''}).catch(function(err){msg.textContent=(err&&err.message)||'Could not sign in'});
+  }
+  if(f.contentWindow&&f.contentWindow.loginWith)run();
+  else{f.addEventListener('load',function on(){f.removeEventListener('load',on);run()});if(!f.getAttribute('src'))f.src=f.dataset.src}
+ });
+ addEventListener('storage',function(e){if(e.key==='res_adm'||e.key==='res_tch')paint()});
+ paint();
 })();
 </script><script>
-(function(){var c=localStorage.getItem('res_adm'),adm=!!c;if(adm)document.getElementById('paytab').hidden=false;addEventListener('storage',function(e){if(e.key=='res_adm'&&e.newValue)document.getElementById('paytab').hidden=false});if(!c){try{c=(JSON.parse(localStorage.getItem('res_tch'))||{}).c}catch(e){}}if(!c||!navigator.onLine)return;
-fetch('/.netlify/functions/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'login',s:SID(),code:c})}).then(function(r){return r.json().then(function(j){return[r,j]})}).then(function(x){var r=x[0],j=x[1],el=document.getElementById('sub'),msg='',bad=0;
+(function(){function adminNav(){var adm=!!localStorage.getItem('res_adm');['paytab','toolstab','settab','schoolsec'].forEach(function(id){document.getElementById(id).hidden=!adm})}adminNav();addEventListener('storage',function(e){if(e.key=='res_adm')adminNav()});var c=localStorage.getItem('res_adm'),adm=!!c;if(!c){try{c=(JSON.parse(localStorage.getItem('res_tch'))||{}).c}catch(e){}}if(!c||!navigator.onLine)return;
+fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'login',s:SID(),code:c})}).then(function(r){return r.json().then(function(j){return[r,j]})}).then(function(x){var r=x[0],j=x[1],el=document.getElementById('sub'),msg='',bad=0;
  if(r.status==402){msg='This school account is suspended. Please contact support.';bad=1}
  else if(r.ok&&j.exp){var d=Math.ceil((Date.parse(j.exp)+864e5-Date.now())/864e5);if(d<=0){msg='Subscription expired. Saving is paused until it is renewed.';bad=1}else if(d<=14)msg='Subscription ends in '+d+' day'+(d==1?'':'s')+'.'}
  if(!msg)return;el.className=bad?'bad':'';el.innerHTML='<span>'+msg+'</span>'+(adm&&r.status!=402?'<a href="#pay">Renew</a>':adm?'':'<span>Tell your Head Teacher</span>');el.hidden=false}).catch(function(){})})();

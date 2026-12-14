@@ -147,7 +147,7 @@ const stb=p=>`<span class="stt s-${st(p)}">${ST[st(p)]}</span>`;
 const stampH=p=>{const s=set(),m=p.stamp||{};return `<div class="stm">${m.sig?`<img class="sgn" src="${m.sig}" alt="">`:''}<div class="rd">${s.stamp?`<img src="${s.stamp}" alt="" style="height:44px;display:block;margin:0 auto 2px">`:''}APPROVED<br><b>${esc(m.by||'')}</b><br>${m.at?esc(new Date(m.at).toLocaleDateString('en-GB')):''}</div></div>`};
 
 /* ---------- cloud sync (offline first) ---------- */
-const api=(a,x)=>fetch('/.netlify/functions/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,s:SID(),code:CODE(),...x})}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.error||'Server error ('+r.status+')'),{st:r.status,j});return j});
+const api=(a,x)=>fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,s:SID(),code:CODE(),...x})}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.error||'Server error ('+r.status+')'),{st:r.status,j});return j});
 const slim=p=>({id:p.id,cls:p.cls,subject:p.subject,topic:p.topic,term:p.term,week:p.week,date:p.date,dur:p.dur,pupils:p.pupils,teacher:p.teacher,f:p.f,status:p.status});
 let stT;function sched(){clearTimeout(stT);stT=setTimeout(sync,1500)}
 function badge(){const e=$('#sy');if(!e)return;const n=P.plans.filter(p=>p.dirty).length;let c,t;
@@ -200,7 +200,7 @@ async function gen(into){const tg=into?cur():null,f=tg||V.form,m=need(f);if(m)re
  if(tg&&hasF(tg.f)&&!confirm('Replace the objectives, note and steps with an AI version?'))return;
  V.busy=1;const bid=tg?'#gb2':'#gb',job=Array.from({length:3},()=>Math.random().toString(36).slice(2,9)).join('').slice(0,24).padEnd(12,'a'),t0=Date.now(),tpl=normalise(template(f));
  const tick=setInterval(()=>{const b=$(bid);if(b){b.disabled=true;b.textContent='Writing… '+Math.round((Date.now()-t0)/1000)+'s'}},1000);const b0=$(bid);if(b0){b0.disabled=true;b0.textContent='Writing…'}
- const post=o=>fetch('/.netlify/functions/'+o.fn,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body)});
+ const post=o=>fetch('/api/'+o.fn,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body)});
  let pl=null,note='';
  try{const r0=await post({fn:'lesson-background',body:{job,s:SID(),code:CODE(),cls:f.cls,subject:f.subject,topic:f.topic,dur:f.dur,term:f.term,week:wk(f.week)}});
   if(r0.status==401)throw Error('Wrong code — log in again in Results');if(r0.status>=300)throw Error('The AI service is not available ('+r0.status+')');

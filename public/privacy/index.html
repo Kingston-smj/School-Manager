@@ -36,5 +36,5 @@ h1{margin:0 0 4px;color:var(--b);font-size:26px}h2{font-size:18px;margin:24px 0 
 <p>We may update this policy. We will tell schools about important changes before they take effect.</p>
 <h2>13. Contact</h2><p><b><span data-biz="name">[Business name]</span></b><br>Email: <span data-biz="email">[contact email]</span><br>Phone / WhatsApp: <span data-biz="phone">[phone number]</span><br><span data-biz="address"></span></p>
 <p class="mu"><a href="/terms/">Terms of Service</a></p></main><script>
-fetch('/.netlify/functions/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'biz_info'})}).then(function(r){return r.json()}).then(function(b){document.querySelectorAll('[data-biz]').forEach(function(e){var v=b[e.dataset.biz];if(v)e.textContent=v})}).catch(function(){});
+fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'biz_info'})}).then(function(r){return r.json()}).then(function(b){document.querySelectorAll('[data-biz]').forEach(function(e){var v=b[e.dataset.biz];if(v)e.textContent=v})}).catch(function(){});
 </script></body></html>

@@ -37,5 +37,5 @@ h1{margin:0 0 4px;color:var(--b);font-size:26px}h2{font-size:18px;margin:24px 0 
 <p>These terms are governed by the laws of the Federal Republic of Nigeria. We will first try to settle any dispute by talking, then through the Nigerian courts.</p>
 <h2>12. Contact</h2><p><b><span data-biz="name">[Business name]</span></b><br>Email: <span data-biz="email">[contact email]</span><br>Phone / WhatsApp: <span data-biz="phone">[phone number]</span><br><span data-biz="address"></span></p>
 <p class="mu"><a href="/privacy/">Privacy Policy</a></p></main><script>
-fetch('/.netlify/functions/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'biz_info'})}).then(function(r){return r.json()}).then(function(b){document.querySelectorAll('[data-biz]').forEach(function(e){var v=b[e.dataset.biz];if(v)e.textContent=v})}).catch(function(){});
+fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'biz_info'})}).then(function(r){return r.json()}).then(function(b){document.querySelectorAll('[data-biz]').forEach(function(e){var v=b[e.dataset.biz];if(v)e.textContent=v})}).catch(function(){});
 </script></body></html>

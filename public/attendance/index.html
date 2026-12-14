@@ -92,7 +92,7 @@ let SMS={on:false,left:0};try{SMS=Object.assign(SMS,JSON.parse(localStorage.getI
 let Q=[];try{Q=JSON.parse(localStorage.getItem('att_sq'))||[]}catch(e){}
 const saveQ=()=>{try{localStorage.setItem('att_sq',JSON.stringify(Q))}catch(e){}};
 const sCode=()=>{let c=localStorage.getItem('res_adm');if(c)return c;try{return(JSON.parse(localStorage.getItem('res_tch'))||{}).c||''}catch(e){return''}};
-async function sapi(a,b){const r=await fetch('/.netlify/functions/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,s:localStorage.getItem('res_sid')||'',code:sCode(),cc:C.cc,...b})});const j=await r.json().catch(()=>({}));if(!r.ok){const e=Error(j.error||'Server error');e.status=r.status;throw e}return j}
+async function sapi(a,b){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,s:localStorage.getItem('res_sid')||'',code:sCode(),cc:C.cc,...b})});const j=await r.json().catch(()=>({}));if(!r.ok){const e=Error(j.error||'Server error');e.status=r.status;throw e}return j}
 const saveSMS=()=>{try{localStorage.setItem('att_sms',JSON.stringify(SMS))}catch(e){}};
 const softRender=()=>{if(!U.cam&&!U.sh)render()};
 async function smsInfo(){if(!sCode())return;try{const j=await sapi('sms_info',{});SMS={on:!!j.enabled,left:j.left||0};saveSMS();softRender()}catch(e){if(e.status){SMS.on=false;saveSMS();softRender()}}}

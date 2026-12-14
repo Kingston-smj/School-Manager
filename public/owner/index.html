@@ -19,7 +19,7 @@ pre{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:10px;fo
 const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let OC=sessionStorage.getItem('oc')||'',SC=[],NEW=null,BANK={},BIZ={};
 const toast=m=>{const t=$('#t');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
-async function api(a,x){const r=await fetch('/.netlify/functions/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,code:OC,...x})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Server error ('+r.status+')');return j}
+async function api(a,x){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,code:OC,...x})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Server error ('+r.status+')');return j}
 const link=s=>s.legacy?location.origin+'/':location.origin+'/s/'+s.sid;
 const left=s=>s.exp?Math.ceil((Date.parse(s.exp)+864e5-Date.now())/864e5):null;
 function pill(s){const d=left(s);if(s.status=='suspended')return '<span class="pill no">Suspended</span>';if(d!==null&&d<=0)return '<span class="pill no">Expired</span>';if(d!==null&&d<=14)return `<span class="pill wn">${d} day${d==1?'':'s'} left</span>`;return '<span class="pill ok">Active</span>'}
