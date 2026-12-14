@@ -8,7 +8,22 @@ import { readFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { extname, join, normalize, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+function loadEnv(file) {
+  if (!existsSync(file)) return;
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    const t = line.trim();
+    if (!t || t.startsWith("#")) continue;
+    const i = t.indexOf("=");
+    if (i < 1) continue;
+    const key = t.slice(0, i).trim();
+    let value = t.slice(i + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    if (!process.env[key]) process.env[key] = value;
+  }
+}
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+loadEnv(join(root, ".env"));
 const publicDir = join(root, "public");
 const dataDir = join(root, "data");
 const dbPath = join(dataDir, "school.db");

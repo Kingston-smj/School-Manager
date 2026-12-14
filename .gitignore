@@ -1,3 +1,5 @@
 .cursor
 features.txt
 data/
+.env
+.env.local
