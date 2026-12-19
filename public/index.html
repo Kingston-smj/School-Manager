@@ -36,20 +36,42 @@ iframe.on{display:block}
 #gate{flex:1;display:flex;align-items:center;justify-content:center;padding:24px 16px}#gate[hidden]{display:none}
 #gate form{width:min(380px,100%);background:var(--bar);border:1px solid var(--bd);border-radius:20px;padding:22px 18px;text-align:center}
 #gate h1{margin:0 0 6px;font-size:22px}#gate .mu{color:var(--mu);margin:0 0 12px;font-size:14px}
-#gate input,#gate button{width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--bd);border-radius:12px;padding:12px;margin:6px 0;background:var(--bg);color:var(--tx)}
-#gate button{background:#4f46e5;color:#fff;border:0;font-weight:700;cursor:pointer}
+#gate input,#gate select,#gate button,#hold button{width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--bd);border-radius:12px;padding:12px;margin:6px 0;background:var(--bg);color:var(--tx)}
+#gate button,#hold button{background:#4f46e5;color:#fff;border:0;font-weight:700;cursor:pointer}
+#gate .roles{display:flex;gap:6px;margin:0 0 4px}
+#gate .roles label{flex:1;border:1px solid var(--bd);border-radius:12px;padding:8px 4px;font-size:13px;font-weight:700;cursor:pointer}
+#gate .roles input{width:auto;margin:0 4px 0 0;padding:0}
 #glm{color:#dc2626;min-height:1.2em;font-size:13px;margin:8px 0 0}
+#hold{flex:1;display:flex;align-items:center;justify-content:center;padding:24px 16px}
+#hold[hidden]{display:none}
+#hold .card{width:min(380px,100%);background:var(--bar);border:1px solid var(--bd);border-radius:20px;padding:22px 18px;text-align:center}
+#hold h1{margin:0 0 6px;font-size:22px}#hold .mu{color:var(--mu);margin:0 0 12px}
 body.signed-out #top,body.signed-out #fr,body.signed-out #sub{display:none}
 </style></head><body>
 <div id="gate" hidden>
  <form id="gateform">
   <h1>School Manager</h1>
-  <p class="mu">Enter your school ID and access code</p>
-  <input id="gsid" autocapitalize="none" autocomplete="off" placeholder="School ID (from your school link)">
+  <p class="mu" id="gatehint">School admin. Enter the school name and access code.</p>
+  <div class="roles" role="radiogroup" aria-label="Who is logging in">
+   <label><input type="radio" name="role" value="admin" checked> Admin</label>
+   <label><input type="radio" name="role" value="staff"> Staff</label>
+   <label><input type="radio" name="role" value="pupil"> Pupil</label>
+  </div>
+  <input id="gname" autocomplete="organization" placeholder="School name">
+  <select id="gschool" hidden></select>
+  <input id="gperson" autocapitalize="none" autocomplete="off" placeholder="Staff ID" hidden>
   <input id="glc" type="password" autocomplete="off" placeholder="Access code">
   <button type="submit">Log in</button>
   <p id="glm"></p>
  </form>
+</div>
+<div id="hold" hidden>
+ <div class="card">
+  <h1 id="holdname"></h1>
+  <p class="mu" id="holdmeta"></p>
+  <p id="holdnote"></p>
+  <button id="holdout" type="button">Log out</button>
+ </div>
 </div>
 <header id="top">
  <button id="ham" type="button" aria-expanded="false" aria-controls="side"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Menu</button>
@@ -135,24 +157,84 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
  });
  addEventListener('keydown',function(e){if(e.key==='Escape')menu(false)});
  addEventListener('hashchange',function(){var h=location.hash.slice(1);if(views.indexOf(h)>-1&&authed())show(h,true)});
- function authed(){if(localStorage.getItem('res_adm'))return true;try{var t=JSON.parse(localStorage.getItem('res_tch')||'null');return !!(t&&t.c)}catch(e){return false}}
- function paint(){var out=!authed();document.body.classList.toggle('signed-out',out);document.getElementById('gate').hidden=!out;if(!out)show(pick())}
- document.getElementById('gsid').value=SID();
+ function authed(){return !!localStorage.getItem('res_adm')}
+ function gateSession(){try{return JSON.parse(sessionStorage.getItem('res_gate')||'null')}catch(e){return null}}
+ function paint(){
+  var ok=authed(),hold=gateSession(),waiting=hold&&!ok;
+  document.body.classList.toggle('signed-out',!ok);
+  document.getElementById('gate').hidden=ok||waiting;
+  document.getElementById('hold').hidden=!waiting;
+  if(waiting){
+   document.getElementById('holdname').textContent=hold.name||'';
+   document.getElementById('holdmeta').textContent=(hold.role==='pupil'?'Pupil':'Staff')+' · '+(hold.school||'');
+   document.getElementById('holdnote').textContent=hold.role==='pupil'?'This parent sign-in works. The pupil screens are not open yet.':'This staff sign-in works. The staff screens are not open yet.';
+   return;
+  }
+  if(ok)show(pick());
+ }
+ var hints={admin:'School admin. Enter the school name and access code.',staff:'Staff. Choose the school, then the staff ID and access code.',pupil:'Parent. Choose the school, then the pupil ID and access code.'};
+ var schoolList=null,schoolsLoading=false;
+ function escOpt(s){return String(s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+ function fillSchools(){
+  var sel=document.getElementById('gschool');
+  if(!schoolList){sel.innerHTML='<option value="">Loading schools…</option>';return}
+  if(!schoolList.length){sel.innerHTML='<option value="">No schools yet</option>';return}
+  sel.innerHTML=schoolList.map(function(s){return '<option value="'+escOpt(s.id)+'">'+escOpt(s.name)+'</option>'}).join('');
+ }
+ function loadSchools(){
+  if(schoolList){fillSchools();return}
+  if(schoolsLoading)return;
+  schoolsLoading=true;
+  fillSchools();
+  fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'schools'})}).then(function(r){return r.json()}).then(function(j){schoolList=j.schools||[];fillSchools()}).catch(function(){document.getElementById('gschool').innerHTML='<option value="">Could not load schools</option>'});
+ }
+ function showRole(){
+  var r=document.querySelector('#gateform input[name=role]:checked').value,admin=r==='admin';
+  document.getElementById('gatehint').textContent=hints[r];
+  document.getElementById('gname').hidden=!admin;
+  document.getElementById('gschool').hidden=admin;
+  document.getElementById('gperson').hidden=admin;
+  document.getElementById('gperson').placeholder=r==='pupil'?'Pupil ID':'Staff ID';
+  if(!admin)loadSchools();
+ }
+ document.querySelectorAll('#gateform input[name=role]').forEach(function(el){el.addEventListener('change',showRole)});
  document.getElementById('glc').value=sessionStorage.getItem('res_pc')||'';
- document.getElementById('gateform').addEventListener('submit',function(e){
-  e.preventDefault();
-  var c=document.getElementById('glc').value.trim(),sv=cleanSid(document.getElementById('gsid').value),msg=document.getElementById('glm');
-  if(!c){msg.textContent='Enter your access code';return}
-  if(sv!==SID()){sessionStorage.setItem('res_pc',c);if(setSchool(sv))location.reload();return}
-  msg.textContent='Checking…';
-  var f=document.getElementById('f-results');
+ document.getElementById('holdout').addEventListener('click',function(){sessionStorage.removeItem('res_gate');location.reload()});
+ function openAdmin(c){
+  var msg=document.getElementById('glm'),f=document.getElementById('f-results');
   function run(){
    var w=f.contentWindow;
    if(!w||!w.loginWith){msg.textContent='Sign-in is still opening. Try again.';return}
-   Promise.resolve(w.loginWith(c)).then(function(){if(!authed()&&msg.textContent==='Checking…')msg.textContent=''}).catch(function(err){msg.textContent=(err&&err.message)||'Could not sign in'});
+   Promise.resolve(w.loginWith(c)).then(function(){if(!authed()&&msg.textContent==='Checking…')msg.textContent='';paint()}).catch(function(err){msg.textContent=(err&&err.message)||'Could not sign in'});
   }
   if(f.contentWindow&&f.contentWindow.loginWith)run();
   else{f.addEventListener('load',function on(){f.removeEventListener('load',on);run()});if(!f.getAttribute('src'))f.src=f.dataset.src}
+ }
+ document.getElementById('gateform').addEventListener('submit',function(e){
+  e.preventDefault();
+  var r=document.querySelector('#gateform input[name=role]:checked').value,c=document.getElementById('glc').value.trim(),msg=document.getElementById('glm');
+  var body={a:'login',role:r,code:c};
+  if(!c){msg.textContent='Enter the access code';return}
+  if(r==='admin'){body.name=document.getElementById('gname').value.trim();if(!body.name){msg.textContent='Enter the school name';return}}
+  else{body.school=document.getElementById('gschool').value;body.person=document.getElementById('gperson').value.trim();if(!body.school){msg.textContent='Choose a school';return}if(!body.person){msg.textContent=r==='pupil'?'Enter the pupil ID':'Enter the staff ID';return}}
+  msg.textContent='Checking…';
+  fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(res){return res.json().then(function(j){return [res,j]})}).then(function(x){
+   var res=x[0],j=x[1];
+   if(!res.ok){msg.textContent=(j&&j.error)||'Those details are not right';return}
+   sessionStorage.removeItem('res_pc');
+   if(j.role==='admin'){
+    sessionStorage.removeItem('res_gate');
+    var sid=j.sid==='default'?'':j.sid;
+    if(sid!==SID()){sessionStorage.setItem('res_pc',c);if(setSchool(sid))location.reload();return}
+    openAdmin(c);
+    return;
+   }
+   localStorage.removeItem('res_adm');
+   localStorage.removeItem('res_tch');
+   sessionStorage.setItem('res_gate',JSON.stringify({role:j.role,sid:j.sid,id:j.id,name:j.name,school:j.school}));
+   document.getElementById('glc').value='';
+   paint();
+  }).catch(function(){msg.textContent='Could not sign in'});
  });
  addEventListener('storage',function(e){if(e.key==='res_adm'||e.key==='res_tch')paint()});
  paint();
