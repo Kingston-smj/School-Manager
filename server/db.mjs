@@ -905,6 +905,18 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
     return { status: 200, body: { ok: true } };
   }
 
+  function schoolNameOf(user) {
+    const school = user && stmt.schoolById.get(user.schoolId);
+    return school && school.name ? String(school.name) : "";
+  }
+
+  function stampSchoolName(state, name) {
+    if (!state || typeof state !== "object" || !name) return state;
+    if (!state.set || typeof state.set !== "object") state.set = {};
+    state.set.school = name;
+    return state;
+  }
+
   function billingPupils(user) {
     if (!user || (user.role !== "admin" && user.role !== "staff")) {
       return { status: 403, body: { error: "Only the admin or staff can read pupils" } };
@@ -929,7 +941,7 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
       classes = classes.filter((name) => allowed.has(String(name).toLowerCase()));
       pupils = pupils.filter((pupil) => allowed.has(String(pupil.cls || "").toLowerCase()));
     }
-    return { status: 200, body: { classes, pupils } };
+    return { status: 200, body: { classes, pupils, school: schoolNameOf(user) } };
   }
 
   function staffClassNames(user) {
@@ -1096,9 +1108,11 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
       return { status: 403, body: { error: "Only the admin or the pupil’s parent can open billing" } };
     }
     const row = stmt.billingGet.get(user.schoolId);
-    if (!row) return { status: 200, body: { state: null, updated_at: "" } };
+    const school = schoolNameOf(user);
+    if (!row) return { status: 200, body: { state: null, updated_at: "", school } };
     let state;
-    try { state = JSON.parse(row.data); } catch { return { status: 200, body: { state: null, updated_at: "" } }; }
+    try { state = JSON.parse(row.data); } catch { return { status: 200, body: { state: null, updated_at: "", school } }; }
+    stampSchoolName(state, school);
     if (user.role === "pupil") {
       const own = (state.pupils || []).find((p) => String(p.id) === String(user.subjectId));
       const scoped = {
@@ -1109,9 +1123,10 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
         rc: state.rc,
         at: state.at,
       };
-      return { status: 200, body: { state: scoped, updated_at: row.updated_at || "" } };
+      stampSchoolName(scoped, school);
+      return { status: 200, body: { state: scoped, updated_at: row.updated_at || "", school } };
     }
-    return { status: 200, body: { state, updated_at: row.updated_at || "" } };
+    return { status: 200, body: { state, updated_at: row.updated_at || "", school } };
   }
 
   function billingPut(user, body) {
@@ -1123,6 +1138,7 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
     if (!state || typeof state !== "object" || !Array.isArray(state.pupils)) {
       return { status: 400, body: { error: "Billing data is not valid" } };
     }
+    stampSchoolName(state, schoolNameOf(user));
     const updated = new Date().toISOString();
     stmt.billingPut.run(user.schoolId, JSON.stringify(state), updated);
     return { status: 200, body: { ok: true, updated_at: updated } };

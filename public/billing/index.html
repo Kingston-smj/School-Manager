@@ -268,6 +268,16 @@ async function pushServer(){if(!AC()||!navigator.onLine)return;try{await bapi('b
 function gate(h){let g=$('#lg');if(!g){g=document.createElement('div');g.id='lg';document.body.appendChild(g)}g.innerHTML=h;g.style.display='flex'}
 function ungate(){const g=$('#lg');if(g)g.style.display='none'}
 function normPupils(){S.pupils.forEach(p=>{p.opt=p.opt||[];p.disc=p.disc||[];p.clubs=p.clubs||[];p.extras=p.extras||[]})}
+function takeSchool(name){
+ const n=String(name||'').trim();
+ if(!n||n==='Your School Name')return false;
+ S.set=S.set||{};
+ if(S.set.school===n)return false;
+ S.set.school=n;
+ if(!IS_PUPIL())lsave();
+ return true;
+}
+function schoolFromLogin(){const s=SESSION();return s&&s.school?s.school:''}
 async function syncPupils(quiet){
  if(!AC()){if(!quiet)toast('Log in from the main app as school admin');return false}
  if(quiet&&navigator.onLine===false)return false;
@@ -278,6 +288,7 @@ async function syncPupils(quiet){
   d=await r.json();
   if(!d||!Array.isArray(d.pupils))throw 0;
  }catch(e){if(!quiet)toast('Could not fetch pupils from school');return false}
+ const named=takeSchool(d.school)||takeSchool(schoolFromLogin());
  const old={};S.pupils.forEach(p=>old[String(p.id)]=p);
  const mapped=d.pupils.map(x=>{
   const id=String(x&&x.id!=null?x.id:uid()),e=old[id];
@@ -298,7 +309,10 @@ async function syncPupils(quiet){
   clsNames.forEach(c=>{if(!S.cls[c])S.cls[c]={new:[],ret:[]}});
   save();render();
   if(!quiet)toast('Pupils synced from school');
- }else if(!quiet)toast('Pupils are up to date');
+ }else{
+  if(named)render();
+  if(!quiet)toast('Pupils are up to date');
+ }
  return true;
 }
 function cloudUI(){return `<div class="card"><h3>🏫 School pupils</h3><p class="mu">Pupils and classes are pulled from the main school app. Billing records are saved on the school server for parents to see.</p><div class="row"><button class="pri" onclick="syncPupils()">🔄 Sync pupils from school</button></div></div>`}
@@ -324,28 +338,30 @@ async function loadServerState(){
  try{
   const d=await bapi('billing_get');
   if(d&&d.state&&Array.isArray(d.state.pupils)){
-   if(!IS_PUPIL()&&S.pupils&&S.pupils.length&&(S.at||0)>(d.state.at||0)){pushServer();return true}
+   if(!IS_PUPIL()&&S.pupils&&S.pupils.length&&(S.at||0)>(d.state.at||0)){pushServer();takeSchool(d.school)||takeSchool(schoolFromLogin());return true}
    S=d.state;S.tab=S.tab||'bills';
    S.set=Object.assign({school:'Your School Name',addr:'',phone:'',term:'First Term',session:'2026/2027',cur:'₦'},S.set||{});
    S.pays=S.pays||[];S.cls=S.cls||{};S.rc=S.rc||1;
+   takeSchool(d.school)||takeSchool(S.set.school)||takeSchool(schoolFromLogin());
    normPupils();lsave();return true;
   }
+  takeSchool(d&&d.school)||takeSchool(schoolFromLogin());
   if(!IS_PUPIL()&&S.pupils&&S.pupils.length)pushServer();
- }catch(e){}
+ }catch(e){takeSchool(schoolFromLogin())}
  return false;
 }
 async function boot(){
  if(IS_PUPIL()){
   S={set:{school:'',addr:'',phone:'',term:'',session:'',cur:'₦'},cls:{},pupils:[],pays:[],rc:1,tab:'bills'};
   try{localStorage.removeItem('bill1')}catch(e){}
-  ungate();await loadServerState();normPupils();render();return;
+  ungate();await loadServerState();takeSchool(schoolFromLogin());normPupils();render();return;
  }
  normPupils();
  if(!AC()){
   gate('<div class="card"><h3>🧾 School Billing</h3><p class="mu">Log in from the main app as school admin, or sign in as a parent to see your child’s bills.</p></div>');
   return;
  }
- ungate();await loadServerState();normPupils();render();syncPupils(true);
+ ungate();await loadServerState();takeSchool(schoolFromLogin());normPupils();render();syncPupils(true);
 }
 if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register(window.IN_APP?'billing/sw.js':'sw.js').catch(()=>{}));
 addEventListener('storage',e=>{
