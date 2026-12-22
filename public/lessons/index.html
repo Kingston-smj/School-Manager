@@ -171,7 +171,7 @@ async function sync(){if(SY.busy)return;if(!P.k||!CODE()||!navigator.onLine){SY.
 
 /* ---------- screens ---------- */
 function msg(h,p){return `<div class="card empty"><h3>${h}</h3><p class="mu">${p}</p></div>`}
-function render(){loadR();const s=set(),ok=R&&R.set&&CODE();if(ok)loadP();
+function render(){if(!document.getElementById('app'))return;loadR();const s=set(),ok=R&&R.set&&CODE();if(ok)loadP();
  const hdr=`<header>${s.logo?`<img src="${s.logo}" alt="">`:''}<div><b>${esc(s.school||'Lesson Plans')}</b><small>Lesson plans${AC()?' · Head Teacher / Admin':who()?' · '+esc(who()):''}</small></div>${V.view=='edit'?'<button onclick="home()">← Plans</button>':''}</header>`;
  let body;
  if(!ok)body=msg('Log in first','Open the Results app and log in with your access code (teacher or admin). Then come back here.');
@@ -339,6 +339,6 @@ const soft=()=>{const e=document.activeElement;if(!(e&&/INPUT|TEXTAREA|SELECT/.t
 addEventListener('storage',e=>{if(e.key=='res1'||e.key=='res_adm'||e.key=='res_tch'||e.key=='res_session'||e.key==null)soft()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){soft();sync()}});
 addEventListener('online',()=>sync());addEventListener('offline',badge);
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register(window.IN_APP?'lessons/sw.js':'sw.js').catch(()=>{});
 render();sync();setInterval(()=>{if(!document.hidden)sync()},60000);
 </script></body></html>

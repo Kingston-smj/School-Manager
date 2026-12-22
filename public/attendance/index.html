@@ -171,7 +171,7 @@ function renderPupil(){
   return `<div class="rw" style="cursor:default"><div class="nm">${fmtDay(x.day)}</div><div class="st${x.in?' on':''}" style="min-width:auto">Arrival <b>${inT}</b></div><div class="st${x.out?' on':''}" style="min-width:auto">Departure <b>${outT}</b>${late}</div></div>`}).join('')||'<p class="mu">No attendance records yet.</p>';
  $('#app').innerHTML=hd+`<main><div class="card"><h3>${esc(p.name||'Pupil')}</h3><p class="mu">${esc(p.cls||'')}</p><div class="row"><button class="pri" onclick="refreshMine(1)">🔄 Refresh</button></div></div><div class="card"><h3>Daily attendance</h3><p class="mu">Your child’s arrival and departure times each day.</p>${rows}</div></main>`;
 }
-function render(){
+function render(){if(!document.getElementById('app'))return;
  loadR();const s=set(),hd=`<header>${s.logo?`<img src="${s.logo}" alt="">`:''}<div><b>${esc(s.school||'Attendance')}</b><small>Attendance${syncBadge()?' · '+syncBadge():''}</small></div></header>`;
  if(IS_PUPIL()){if(!R||!R.set){$('#app').innerHTML=hd+'<main><div class="card empty"><h3>No school data yet</h3><p class="mu">Open the School Manager app and log in again.</p></div></main>';return}renderPupil();return}
  if(!R||!R.set||!canSync()){$('#app').innerHTML=hd+'<main><div class="card empty"><h3>Log in first</h3><p class="mu">Open the School Manager app and log in with your school account. Then come back here.</p></div></main>';return}

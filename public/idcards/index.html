@@ -1017,7 +1017,7 @@ function pages(kind,list,flat){
 
 /* ---------- screens ---------- */
 function msg(h,p){return `<div class="card empty"><h3>${h}</h3><p class="mu">${p}</p></div>`}
-function render(){
+function render(){if(!document.getElementById('app'))return;
  loadR();const s=set(),hdr=`<header>${s.logo?`<img src="${s.logo}" alt="">`:''}<div><b>${esc(s.school||'School ID Cards')}</b><small>ID cards · ${esc(s.session||'')}</small></div><button onclick="render();toast('Refreshed')">↻ Refresh</button></header>`;
  let body;
  if(!R||!R.set)body=msg('No school data on this phone yet','Open the Results app, log in with the admin code and add your classes and pupils. Then come back here.');

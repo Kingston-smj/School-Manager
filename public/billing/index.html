@@ -104,6 +104,7 @@ function closeM(){$('#m').style.display='none';$('#m').innerHTML=''}
 function sure(b,f){if(b.dataset.s)return f();b.dataset.s=1;b.dataset.t=b.textContent;b.textContent='Tap again to confirm';setTimeout(()=>{delete b.dataset.s;b.textContent=b.dataset.t},3000)}
 function go(t){S.tab=t;lsave();render()}
 function render(){
+ if(!document.getElementById('app'))return;
  const T=[['bills','Bills'],['pupils','Pupils'],['fees','Fees'],['rec','Receipts'],['rep','Reports'],['set','Settings']];
  const V={bills:vBills,pupils:vPupils,fees:vFees,rec:vRec,rep:vRep,set:vSet};
  $('#app').innerHTML=`<header><b>${esc(S.set.school)}</b><small>${esc(S.set.term)} · ${esc(S.set.session)}</small></header><nav>${T.map(t=>`<button class="${S.tab==t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav><main>${S.tab=='bills'&&!S.set.logo?`<div class="card"><h3>Add your school logo</h3>${logoUI()}</div>`:''}${(V[S.tab]||vBills)()}</main>`}
@@ -314,7 +315,7 @@ function renderPupil(){
   <div class="card"><h3>Invoice</h3>${billH(p)}</div>
  </main>`;
 }
-function render(){if(IS_PUPIL())return renderPupil();
+function render(){if(!document.getElementById('app'))return;if(IS_PUPIL())return renderPupil();
  const T=[['bills','Bills'],['pupils','Pupils'],['fees','Fees'],['rec','Receipts'],['rep','Reports'],['set','Settings']];
  const V={bills:vBills,pupils:vPupils,fees:vFees,rec:vRec,rep:vRep,set:vSet};
  $('#app').innerHTML=`<header><b>${esc(S.set.school)}</b><small>${esc(S.set.term)} · ${esc(S.set.session)}</small></header><nav>${T.map(t=>`<button class="${S.tab==t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}</nav><main>${S.tab=='bills'&&!S.set.logo?`<div class="card"><h3>Add your school logo</h3>${logoUI()}</div>`:''}${(V[S.tab]||vBills)()}</main>`}
@@ -346,7 +347,7 @@ async function boot(){
  }
  ungate();await loadServerState();normPupils();render();syncPupils(true);
 }
-if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register(window.IN_APP?'billing/sw.js':'sw.js').catch(()=>{}));
 addEventListener('storage',e=>{
  if(e.key!=='res_adm'&&e.key!=='res_session')return;
  boot();
