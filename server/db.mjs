@@ -54,6 +54,7 @@ CREATE TABLE pupils (
   sex TEXT,
   dob TEXT,
   parent_phone TEXT,
+  card_no TEXT,
   PRIMARY KEY (school_id, id),
   FOREIGN KEY (school_id) REFERENCES schools(id)
 );
@@ -63,6 +64,7 @@ CREATE TABLE staff (
   name TEXT NOT NULL,
   phone TEXT,
   position TEXT,
+  card_no TEXT,
   PRIMARY KEY (school_id, id),
   FOREIGN KEY (school_id) REFERENCES schools(id)
 );
@@ -97,6 +99,43 @@ CREATE TABLE attendance (
   marked_at TEXT,
   alerted INTEGER NOT NULL DEFAULT 0 CHECK (alerted IN (0, 1)),
   UNIQUE (school_id, person_kind, person_id, day)
+);
+CREATE TABLE sessions (
+  token TEXT PRIMARY KEY,
+  school_id TEXT NOT NULL REFERENCES schools(id),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'staff', 'pupil')),
+  subject_id TEXT NOT NULL,
+  created_at TEXT,
+  last_seen_at TEXT
+);
+CREATE TABLE audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  school_id TEXT,
+  actor_role TEXT,
+  actor_id TEXT,
+  actor_name TEXT,
+  action TEXT NOT NULL,
+  outcome TEXT NOT NULL DEFAULT 'success',
+  detail TEXT,
+  ip TEXT,
+  user_agent TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_school_time ON audit_log (school_id, created_at DESC, id DESC);
+CREATE TABLE attendance_sync (
+  school_id TEXT NOT NULL REFERENCES schools(id),
+  day TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  person_key TEXT NOT NULL,
+  class_name TEXT,
+  rec TEXT,
+  ts INTEGER,
+  PRIMARY KEY (school_id, day, kind, person_key)
+);
+CREATE TABLE billing_state (
+  school_id TEXT PRIMARY KEY REFERENCES schools(id),
+  data TEXT NOT NULL,
+  updated_at TEXT
 );
 CREATE TABLE notification_sends (
   school_id TEXT NOT NULL,
@@ -186,6 +225,7 @@ CREATE TABLE files (
 `;
 
 const DROP_ORDER = [
+  "audit_log", "sessions", "attendance_sync", "billing_state",
   "files", "notification_sends", "attendance", "scores", "term_notes",
   "lesson_comments", "lesson_plans", "grade_bands", "payments",
   "staff_classes", "staff_subjects", "credentials", "class_subjects",
@@ -219,6 +259,30 @@ function timeText(value) {
   if (Number.isFinite(n) && n > 1e11) return new Date(n).toISOString();
   if (value == null || value === "") return null;
   return String(value);
+}
+
+// Shared login/password normalisation. Card numbers keep their original case and
+// symbols when stored; only the lookup and password hash use normal forms.
+function normalizePassword(value) {
+  return String(value == null ? "" : value).trim().toLowerCase();
+}
+
+function surnameOf(name) {
+  const parts = String(name == null ? "" : name).trim().split(/\s+/).filter(Boolean);
+  return parts.length ? normalizePassword(parts[parts.length - 1]) : "";
+}
+
+function firstText(...values) {
+  for (const value of values) {
+    if (value == null) continue;
+    const text = String(value).trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+function truthyFlag(value) {
+  return value === true || value === 1 || value === "1" || value === "true";
 }
 
 function distanceMeters(lat1, lng1, lat2, lng2) {
@@ -271,6 +335,59 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
   }
   if (!columns().includes("session")) db.exec(SCHEMA);
 
+  // Older database files predate card numbers; add the columns in place so
+  // existing school data is not lost.
+  const tableColumns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name);
+  for (const table of ["pupils", "staff"]) {
+    const names = tableColumns(table);
+    if (names.length && !names.includes("card_no")) db.exec(`ALTER TABLE ${table} ADD COLUMN card_no TEXT`);
+  }
+  const sessionCols = tableColumns("sessions");
+  if (sessionCols.length && !sessionCols.includes("last_seen_at")) {
+    db.exec("ALTER TABLE sessions ADD COLUMN last_seen_at TEXT");
+  }
+
+  // Newer tables are added in place on existing databases too.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      school_id TEXT NOT NULL REFERENCES schools(id),
+      role TEXT NOT NULL CHECK (role IN ('admin', 'staff', 'pupil')),
+      subject_id TEXT NOT NULL,
+      created_at TEXT,
+      last_seen_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      school_id TEXT,
+      actor_role TEXT,
+      actor_id TEXT,
+      actor_name TEXT,
+      action TEXT NOT NULL,
+      outcome TEXT NOT NULL DEFAULT 'success',
+      detail TEXT,
+      ip TEXT,
+      user_agent TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS audit_school_time ON audit_log (school_id, created_at DESC, id DESC);
+    CREATE TABLE IF NOT EXISTS attendance_sync (
+      school_id TEXT NOT NULL REFERENCES schools(id),
+      day TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      person_key TEXT NOT NULL,
+      class_name TEXT,
+      rec TEXT,
+      ts INTEGER,
+      PRIMARY KEY (school_id, day, kind, person_key)
+    );
+    CREATE TABLE IF NOT EXISTS billing_state (
+      school_id TEXT PRIMARY KEY REFERENCES schools(id),
+      data TEXT NOT NULL,
+      updated_at TEXT
+    );
+  `);
+
   const pupils = db.prepare("SELECT COUNT(*) AS n FROM pupils").get().n;
   if (pupils === 0) importExport(db, dataDir, exportPath, admin);
 
@@ -279,14 +396,79 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
     schoolById: db.prepare("SELECT * FROM schools WHERE id = ?"),
     schoolByName: db.prepare("SELECT * FROM schools WHERE lower(name) = lower(?)"),
     cred: db.prepare("SELECT salt, code_hash FROM credentials WHERE school_id = ? AND role = ? AND subject_id = ?"),
+    saveCred: db.prepare(`INSERT INTO credentials (school_id, role, subject_id, salt, code_hash)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (school_id, role, subject_id)
+      DO UPDATE SET salt = excluded.salt, code_hash = excluded.code_hash`),
+    deleteCred: db.prepare("DELETE FROM credentials WHERE school_id = ? AND role = ? AND subject_id = ?"),
+    insertSession: db.prepare("INSERT INTO sessions (token, school_id, role, subject_id, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)"),
+    sessionByToken: db.prepare("SELECT token, school_id, role, subject_id, created_at, last_seen_at FROM sessions WHERE token = ?"),
+    touchSession: db.prepare("UPDATE sessions SET last_seen_at = ? WHERE token = ?"),
+    deleteSession: db.prepare("DELETE FROM sessions WHERE token = ?"),
+    insertAudit: db.prepare(`INSERT INTO audit_log
+      (school_id, actor_role, actor_id, actor_name, action, outcome, detail, ip, user_agent, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    listAudit: db.prepare(`SELECT id, school_id, actor_role, actor_id, actor_name, action, outcome, detail, ip, user_agent, created_at
+      FROM audit_log WHERE school_id = ? OR school_id IS NULL ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`),
+    countAudit: db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE school_id = ? OR school_id IS NULL"),
+    staffSubjectNames: db.prepare(`SELECT s.name FROM staff_subjects ss
+      JOIN subjects s ON s.id = ss.subject_id AND s.school_id = ss.school_id
+      WHERE ss.school_id = ? AND ss.staff_id = ? ORDER BY s.name`),
+    attendanceSyncListDay: db.prepare("SELECT day, kind, person_key, class_name, rec, ts FROM attendance_sync WHERE school_id = ? AND day = ?"),
+    attendanceSyncListPerson: db.prepare("SELECT day, kind, person_key, class_name, rec, ts FROM attendance_sync WHERE school_id = ? AND person_key = ? ORDER BY day"),
+    attendanceSyncListAllPerson: db.prepare("SELECT day, kind, person_key, class_name, rec, ts FROM attendance_sync WHERE school_id = ? AND person_key = ? ORDER BY day, kind"),
+    upsertAttendanceSync: db.prepare(`INSERT INTO attendance_sync (school_id, day, kind, person_key, class_name, rec, ts)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (school_id, day, kind, person_key)
+      DO UPDATE SET class_name = excluded.class_name, rec = excluded.rec, ts = excluded.ts
+      WHERE excluded.ts >= COALESCE(attendance_sync.ts, 0)`),
+    billingGet: db.prepare("SELECT data, updated_at FROM billing_state WHERE school_id = ?"),
+    billingPut: db.prepare(`INSERT INTO billing_state (school_id, data, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT (school_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`),
+    schoolPupilRows: db.prepare(`SELECT p.id, p.name, p.card_no, p.sex, p.dob, p.parent_phone, c.name AS cls, c.id AS class_id
+      FROM pupils p LEFT JOIN classes c ON c.id = p.class_id AND c.school_id = p.school_id
+      WHERE p.school_id = ? ORDER BY p.name`),
+    schoolClassLinks: db.prepare(`SELECT c.name AS class_name, s.name AS subject_name
+      FROM class_subjects cs JOIN classes c ON c.id = cs.class_id JOIN subjects s ON s.id = cs.subject_id
+      WHERE cs.school_id = ? ORDER BY c.name, s.name`),
     staffName: db.prepare("SELECT name FROM staff WHERE school_id = ? AND id = ?"),
-    staffCreds: db.prepare("SELECT subject_id, salt, code_hash FROM credentials WHERE school_id = ? AND role = 'staff'"),
     pupilName: db.prepare("SELECT name FROM pupils WHERE school_id = ? AND id = ?"),
     operator: db.prepare("SELECT business_name, email, phone, address, bank_name, account_number, account_name FROM operator WHERE id = 'operator'"),
     setLocation: db.prepare("UPDATE schools SET lat = ?, lng = ? WHERE id = ?"),
     pupil: db.prepare("SELECT id, class_id FROM pupils WHERE school_id = ? AND id = ?"),
     staff: db.prepare("SELECT id FROM staff WHERE school_id = ? AND id = ?"),
+    pupilFull: db.prepare("SELECT * FROM pupils WHERE school_id = ? AND id = ?"),
+    staffFull: db.prepare("SELECT * FROM staff WHERE school_id = ? AND id = ?"),
+    pupilCards: db.prepare("SELECT id, name, card_no FROM pupils WHERE school_id = ?"),
+    staffCards: db.prepare("SELECT id, name, card_no FROM staff WHERE school_id = ?"),
+    pupilAuthById: db.prepare("SELECT id, name, card_no FROM pupils WHERE school_id = ? AND id = ?"),
+    staffAuthById: db.prepare("SELECT id, name, card_no FROM staff WHERE school_id = ? AND id = ?"),
+    pupilCardOther: db.prepare("SELECT id, name FROM pupils WHERE school_id = ? AND lower(trim(card_no)) = lower(?) AND id <> ? LIMIT 1"),
+    staffCardOther: db.prepare("SELECT id, name FROM staff WHERE school_id = ? AND lower(trim(card_no)) = lower(?) AND id <> ? LIMIT 1"),
+    insertPupilRow: db.prepare("INSERT INTO pupils (school_id, id, name, class_id, sex, dob, parent_phone, card_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
+    updatePupilRow: db.prepare("UPDATE pupils SET name = ?, class_id = ?, sex = ?, dob = ?, parent_phone = ?, card_no = ? WHERE school_id = ? AND id = ?"),
+    insertStaffRow: db.prepare("INSERT INTO staff (school_id, id, name, phone, position, card_no) VALUES (?, ?, ?, ?, ?, ?)"),
+    updateStaffRow: db.prepare("UPDATE staff SET name = ?, phone = ?, position = ?, card_no = ? WHERE school_id = ? AND id = ?"),
+    deletePupilScores: db.prepare("DELETE FROM scores WHERE school_id = ? AND pupil_id = ?"),
+    deletePupilNotes: db.prepare("DELETE FROM term_notes WHERE school_id = ? AND pupil_id = ?"),
+    deletePupilNotices: db.prepare("DELETE FROM notification_sends WHERE school_id = ? AND pupil_id = ?"),
+    deletePupilAttendance: db.prepare("DELETE FROM attendance WHERE school_id = ? AND person_kind = 'pupil' AND person_id = ?"),
+    deletePupilRow: db.prepare("DELETE FROM pupils WHERE school_id = ? AND id = ?"),
+    deleteStaffClasses: db.prepare("DELETE FROM staff_classes WHERE school_id = ? AND staff_id = ?"),
+    deleteStaffSubjects: db.prepare("DELETE FROM staff_subjects WHERE school_id = ? AND staff_id = ?"),
+    deleteStaffAttendance: db.prepare("DELETE FROM attendance WHERE school_id = ? AND person_kind = 'staff' AND person_id = ?"),
+    deleteStaffRow: db.prepare("DELETE FROM staff WHERE school_id = ? AND id = ?"),
+    deleteFilesFor: db.prepare("DELETE FROM files WHERE school_id = ? AND owner_kind = ? AND owner_id = ?"),
+    insertStaffClass: db.prepare("INSERT OR IGNORE INTO staff_classes (school_id, staff_id, class_id) VALUES (?, ?, ?)"),
+    insertStaffSubject: db.prepare("INSERT OR IGNORE INTO staff_subjects (school_id, staff_id, subject_id) VALUES (?, ?, ?)"),
+    staffClassNames: db.prepare(`SELECT c.name FROM staff_classes sc
+      JOIN classes c ON c.id = sc.class_id AND c.school_id = sc.school_id
+      WHERE sc.school_id = ? AND sc.staff_id = ? ORDER BY c.name`),
     subjectByName: db.prepare("SELECT id FROM subjects WHERE school_id = ? AND lower(name) = lower(?)"),
+    insertSubject: db.prepare("INSERT INTO subjects (id, school_id, name) VALUES (?, ?, ?)"),
+    classByName: db.prepare("SELECT id, name FROM classes WHERE school_id = ? AND lower(trim(name)) = lower(?) LIMIT 1"),
+    classById: db.prepare("SELECT id, name FROM classes WHERE school_id = ? AND id = ?"),
+    insertClass: db.prepare("INSERT INTO classes (id, school_id, name) VALUES (?, ?, ?)"),
     classInSchool: db.prepare("SELECT id FROM classes WHERE school_id = ? AND id = ?"),
     staffClass: db.prepare("SELECT 1 AS ok FROM staff_classes WHERE school_id = ? AND staff_id = ? AND class_id = ?"),
     staffSubject: db.prepare("SELECT 1 AS ok FROM staff_subjects WHERE school_id = ? AND staff_id = ? AND subject_id = ?"),
@@ -332,39 +514,618 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
   }
 
   function authenticate(body) {
-    if (!body.role) {
+    // Existing apps can continue sending the admin code; staff/pupil apps send
+    // the session token issued at login so no password is kept on the device.
+    const tokenValue = body && (body.token || body.session || body.session_token);
+    if (tokenValue) {
+      const fromSession = sessionUserFromToken(tokenValue);
+      if (fromSession) return fromSession;
+    }
+    const role = body && body.role;
+    if (!role) {
+      // Legacy code-only admin login (used by the standalone Results screen).
+      // Staff/parent login must name its role so a pupil credential can never
+      // fall through into an admin or staff session.
       const school = findSchool(body.s || body.school || "");
-      if (!school) {
+      const admin = school ? stmt.cred.get(school.id, "admin", "") : null;
+      const ok = admin && codeMatches(body.code, admin.salt, admin.code_hash);
+      if (!ok) {
         codeMatches(body.code, DUMMY_SALT, DUMMY_HASH);
         return null;
       }
-      const admin = stmt.cred.get(school.id, "admin", "");
-      if (admin && codeMatches(body.code, admin.salt, admin.code_hash)) {
-        return { schoolId: school.id, schoolName: school.name, role: "admin", subjectId: "", name: school.name, paidUntil: school.paid_until || "" };
+      return { schoolId: school.id, schoolName: school.name, role: "admin", subjectId: "", name: school.name, paidUntil: school.paid_until || "" };
+    }
+    if (role === "admin") {
+      // Admin save bodies also carry a pupil/staff `name`, so school/school id
+      // fields win over `name` when they are present.
+      let schoolRef = "";
+      if (body.school != null && String(body.school).trim()) schoolRef = body.school;
+      else if (body.sid != null && String(body.sid).trim()) schoolRef = body.sid;
+      else if (body.s != null) schoolRef = body.s;
+      else schoolRef = body.name || "";
+      const school = findSchool(schoolRef);
+      const admin = school ? stmt.cred.get(school.id, "admin", "") : null;
+      const ok = admin && codeMatches(body.code, admin.salt, admin.code_hash);
+      if (!school || !admin || !ok) {
+        if (!ok) codeMatches(body.code, DUMMY_SALT, DUMMY_HASH);
+        return null;
       }
-      for (const row of stmt.staffCreds.all(school.id)) {
-        if (codeMatches(body.code, row.salt, row.code_hash)) {
-          const person = stmt.staffName.get(school.id, row.subject_id);
-          return { schoolId: school.id, schoolName: school.name, role: "staff", subjectId: row.subject_id, name: person ? person.name : "", paidUntil: school.paid_until || "" };
-        }
-      }
-      codeMatches(body.code, DUMMY_SALT, DUMMY_HASH);
+      return { schoolId: school.id, schoolName: school.name, role: "admin", subjectId: "", name: school.name, paidUntil: school.paid_until || "" };
+    }
+    if (role !== "staff" && role !== "pupil") {
+      codeMatches(body.password != null ? body.password : body.code, DUMMY_SALT, DUMMY_HASH);
       return null;
     }
-    const role = body.role;
-    const known = role === "admin" || role === "staff" || role === "pupil";
-    const schoolRef = role === "admin"
-      ? (body.name || body.school || body.s || "")
-      : (body.school || body.s || "");
-    const school = known ? findSchool(schoolRef) : null;
-    const subjectId = role === "admin" ? "" : String(body.person || body.id || body.staff_id || body.pupil_id || "").trim();
-    const cred = school && (role === "admin" || subjectId) ? stmt.cred.get(school.id, role, subjectId) : null;
-    const matched = codeMatches(body.code, cred ? cred.salt : DUMMY_SALT, cred ? cred.code_hash : DUMMY_HASH);
-    if (!school || !cred || !matched) return null;
+    const school = findSchool(body.school || body.s || "");
+    const identifier = firstText(body.person, body.id, body.card_no, body.identifier, body.person_id, body.staff_id, body.pupil_id);
+    const rawPassword = body.password != null ? body.password : (body.code != null ? body.code : "");
+    const password = normalizePassword(rawPassword);
+    if (!school || !identifier || !password) {
+      codeMatches(rawPassword, DUMMY_SALT, DUMMY_HASH);
+      return null;
+    }
+    // The requested role picks exactly one table: role:'pupil' can never match
+    // a staff or admin row, and vice versa. Card text keeps its case and symbols;
+    // an exact trimmed match wins, then a Unicode-aware case-insensitive match.
+    const cards = role === "staff" ? stmt.staffCards.all(school.id) : stmt.pupilCards.all(school.id);
+    const wantedCard = identifier.toLowerCase();
+    const cardText = (row) => String(row.card_no == null ? "" : row.card_no).trim();
+    const byCard = cards.find((row) => cardText(row) === identifier)
+      || cards.find((row) => {
+        const card = cardText(row);
+        return card && card.toLowerCase() === wantedCard;
+      }) || null;
+    // Internal id lookup is only a fallback for old rows that have no card_no.
+    const person = byCard || (role === "staff"
+      ? stmt.staffAuthById.get(school.id, identifier)
+      : stmt.pupilAuthById.get(school.id, identifier));
+    if (!person) {
+      codeMatches(rawPassword, DUMMY_SALT, DUMMY_HASH);
+      return null;
+    }
+    const result = { schoolId: school.id, schoolName: school.name, role, subjectId: person.id, name: person.name, paidUntil: school.paid_until || "" };
+    const cred = stmt.cred.get(school.id, role, person.id);
+    if (!cred) {
+      // Imported/older rows have no credential yet. Only the published default
+      // (surname, normalised) may create one; anything else still spends a scrypt.
+      if (password !== surnameOf(person.name)) {
+        codeMatches(rawPassword, DUMMY_SALT, DUMMY_HASH);
+        return null;
+      }
+      const salt = randomBytes(16).toString("hex");
+      stmt.saveCred.run(school.id, role, person.id, salt, hashCode(password, salt));
+      return result;
+    }
+    const exact = String(rawPassword == null ? "" : rawPassword);
+    // Accept both the exact typed password and its trimmed/lowercase form for
+    // hashes created before normalisation was made consistent.
+    let matched = codeMatches(exact, cred.salt, cred.code_hash);
+    if (!matched && password !== exact) matched = codeMatches(password, cred.salt, cred.code_hash);
+    return matched ? result : null;
+  }
+
+  function sessionUserFromToken(token) {
+    const value = String(token == null ? "" : token).trim();
+    if (!value) return null;
+    const row = stmt.sessionByToken.get(value);
+    if (!row) return null;
+    const school = stmt.schoolById.get(row.school_id);
+    if (!school) return null;
     let name = school.name;
-    if (role === "staff") name = (stmt.staffName.get(school.id, subjectId) || {}).name || name;
-    if (role === "pupil") name = (stmt.pupilName.get(school.id, subjectId) || {}).name || name;
-    return { schoolId: school.id, schoolName: school.name, role, subjectId, name, paidUntil: school.paid_until || "" };
+    if (row.role === "staff") {
+      const person = stmt.staffFull.get(row.school_id, row.subject_id);
+      if (!person) return null;
+      name = person.name;
+    } else if (row.role === "pupil") {
+      const person = stmt.pupilFull.get(row.school_id, row.subject_id);
+      if (!person) return null;
+      name = person.name;
+    }
+    const now = Date.now();
+    const seen = row.last_seen_at ? Date.parse(row.last_seen_at) : 0;
+    if (!seen || now - seen > 60000) {
+      stmt.touchSession.run(new Date(now).toISOString(), value);
+    }
+    return {
+      schoolId: school.id,
+      schoolName: school.name,
+      role: row.role,
+      subjectId: row.role === "admin" ? "" : row.subject_id,
+      name,
+      paidUntil: school.paid_until || "",
+      token: value,
+    };
+  }
+
+  function createSession(user) {
+    const token = randomBytes(24).toString("hex");
+    const at = new Date().toISOString();
+    stmt.insertSession.run(token, user.schoolId, user.role, user.subjectId || "", at, at);
+    return token;
+  }
+
+  function logAudit(entry) {
+    const e = entry || {};
+    let detail = e.detail;
+    if (detail != null && typeof detail !== "string") {
+      try { detail = JSON.stringify(detail); } catch { detail = String(detail); }
+    }
+    stmt.insertAudit.run(
+      e.schoolId == null ? null : String(e.schoolId),
+      e.actorRole == null ? null : String(e.actorRole),
+      e.actorId == null ? null : String(e.actorId),
+      e.actorName == null ? null : String(e.actorName),
+      String(e.action || "unknown"),
+      String(e.outcome || "success"),
+      detail == null ? null : String(detail).slice(0, 4000),
+      e.ip == null ? null : String(e.ip).slice(0, 200),
+      e.userAgent == null ? null : String(e.userAgent).slice(0, 500),
+      e.createdAt || new Date().toISOString(),
+    );
+    return { ok: true };
+  }
+
+  function logLoginFailure(body, meta) {
+    const role = String((body && body.role) || "");
+    let schoolRef = "";
+    if (role === "admin") {
+      schoolRef = firstText(
+        body && body.school,
+        body && body.sid,
+        body && body.s,
+        body && body.name,
+      );
+    } else {
+      schoolRef = firstText(body && body.school, body && body.s);
+    }
+    const school = findSchool(schoolRef);
+    const person = role === "staff" || role === "pupil"
+      ? firstText(
+        body && body.person,
+        body && body.id,
+        body && body.card_no,
+        body && body.identifier,
+        body && body.person_id,
+        body && body.staff_id,
+        body && body.pupil_id,
+      )
+      : "";
+    logAudit({
+      schoolId: school ? school.id : (schoolRef || null),
+      actorRole: role || "unknown",
+      actorId: person,
+      actorName: "",
+      action: "login",
+      outcome: "failed",
+      detail: {
+        role: role || "unknown",
+        school: school ? school.name : schoolRef,
+        identifier: person || undefined,
+        reason: "invalid_credentials",
+      },
+      ip: meta && meta.ip,
+      userAgent: meta && meta.userAgent,
+    });
+    return { ok: true };
+  }
+
+  function auditList(user, body) {
+    if (!user || user.role !== "admin") {
+      return { status: 403, body: { error: "Only the admin can read the activity log" } };
+    }
+    const limit = Math.max(1, Math.min(500, Number(body && body.limit) || 100));
+    const offset = Math.max(0, Number(body && body.offset) || 0);
+    const rows = stmt.listAudit.all(user.schoolId, limit, offset).map((row) => {
+      let detail = null;
+      if (row.detail) {
+        try { detail = JSON.parse(row.detail); } catch { detail = row.detail; }
+      }
+      return {
+        id: row.id,
+        role: row.actor_role || "",
+        actor_id: row.actor_id || "",
+        actor_name: row.actor_name || "",
+        action: row.action,
+        outcome: row.outcome,
+        detail,
+        ip: row.ip || "",
+        user_agent: row.user_agent || "",
+        created_at: row.created_at,
+      };
+    });
+    const total = stmt.countAudit.get(user.schoolId).n;
+    return { status: 200, body: { logs: rows, total, limit, offset } };
+  }
+
+  function activeSessions(user) {
+    if (!user || user.role !== "admin") {
+      return { status: 403, body: { error: "Only the admin can view active sessions" } };
+    }
+    const rows = db.prepare(`SELECT s.token, s.role, s.subject_id, s.created_at, s.last_seen_at,
+      CASE WHEN s.role = 'staff' THEN st.name WHEN s.role = 'pupil' THEN p.name ELSE sc.name END AS person_name
+      FROM sessions s
+      JOIN schools sc ON sc.id = s.school_id
+      LEFT JOIN staff st ON st.school_id = s.school_id AND st.id = s.subject_id
+      LEFT JOIN pupils p ON p.school_id = s.school_id AND p.id = s.subject_id
+      WHERE s.school_id = ?
+      ORDER BY COALESCE(s.last_seen_at, s.created_at) DESC LIMIT 100`).all(user.schoolId);
+    return {
+      status: 200,
+      body: {
+        sessions: rows.map((row) => ({
+          id: String(row.token).slice(0, 8) + "…",
+          role: row.role,
+          subject_id: row.subject_id || "",
+          name: row.person_name || "",
+          created_at: row.created_at || "",
+          last_seen_at: row.last_seen_at || row.created_at || "",
+        })),
+      },
+    };
+  }
+
+  function ensureClass(schoolId, value) {
+    const name = String(value == null ? "" : value).trim();
+    if (!name) return null;
+    const found = stmt.classByName.get(schoolId, name);
+    if (found) return { id: found.id, name: found.name };
+    const id = newId();
+    stmt.insertClass.run(id, schoolId, name);
+    return { id, name };
+  }
+
+  function ensureSubject(schoolId, value) {
+    const name = String(value == null ? "" : value).trim();
+    if (!name) return null;
+    const found = stmt.subjectByName.get(schoolId, name);
+    if (found) return { id: found.id, name };
+    const id = newId();
+    stmt.insertSubject.run(id, schoolId, name);
+    return { id, name };
+  }
+
+  function setPersonCredential(schoolId, role, subjectId, name, body, isNew) {
+    const suppliedRaw = body.password != null ? String(body.password) : "";
+    const supplied = suppliedRaw.trim() ? suppliedRaw : "";
+    const existing = stmt.cred.get(schoolId, role, subjectId);
+    // On creation the credential is always written. On edit keep the old password
+    // unless the admin explicitly resets it (or supplies a new one).
+    if (!isNew && existing && !truthyFlag(body.reset_password) && !supplied) return;
+    const target = supplied || surnameOf(name);
+    const normalized = normalizePassword(target);
+    if (!normalized) return;
+    const salt = randomBytes(16).toString("hex");
+    stmt.saveCred.run(schoolId, role, subjectId, salt, hashCode(normalized, salt));
+  }
+
+  function adminSavePupil(user, body) {
+    if (!user || user.role !== "admin") return { status: 403, body: { error: "Only the admin can save pupils" } };
+    const name = String(body.name == null ? "" : body.name).trim();
+    if (!name) return { status: 400, body: { error: "Pupil name is required" } };
+    const cardNo = String(body.card_no == null ? "" : body.card_no).trim();
+    if (!cardNo) return { status: 400, body: { error: "Card number is required" } };
+    const rawId = body.id != null ? String(body.id).trim() : "";
+    const id = rawId || newId();
+    const current = stmt.pupilFull.get(user.schoolId, id) || null;
+    return tx(() => {
+      const wanted = cardNo.toLowerCase();
+      const duplicate = stmt.pupilCards.all(user.schoolId).find((row) =>
+        row.id !== id && String(row.card_no == null ? "" : row.card_no).trim().toLowerCase() === wanted);
+      if (duplicate) return { status: 409, body: { error: `Card number is already used by ${duplicate.name || "another pupil"}` } };
+      let classInfo = null;
+      if (body.class_id != null && String(body.class_id).trim() !== "") {
+        const found = stmt.classById.get(user.schoolId, String(body.class_id).trim());
+        if (!found) return { status: 400, body: { error: "Class not found" } };
+        classInfo = { id: found.id, name: found.name };
+      } else {
+        const clsName = body.cls != null ? body.cls : (body.class_name != null ? body.class_name : "");
+        if (!String(clsName == null ? "" : clsName).trim()) return { status: 400, body: { error: "Class is required" } };
+        classInfo = ensureClass(user.schoolId, clsName);
+      }
+      const sex = body.sex !== undefined ? textOrNull(body.sex) : (current ? current.sex : null);
+      const dob = body.dob !== undefined ? textOrNull(body.dob) : (current ? current.dob : null);
+      const phInput = body.ph !== undefined ? body.ph : body.parent_phone;
+      const ph = phInput !== undefined ? textOrNull(phInput) : (current ? current.parent_phone : null);
+      if (current) {
+        stmt.updatePupilRow.run(name, classInfo.id, sex, dob, ph, cardNo, user.schoolId, id);
+      } else {
+        stmt.insertPupilRow.run(user.schoolId, id, name, classInfo.id, sex, dob, ph, cardNo);
+      }
+      setPersonCredential(user.schoolId, "pupil", id, name, body, !current);
+      return { status: 200, body: { ok: true, pupil: { id, name, card_no: cardNo, cls: classInfo.name } } };
+    });
+  }
+
+  function adminSaveStaff(user, body) {
+    if (!user || user.role !== "admin") return { status: 403, body: { error: "Only the admin can save staff" } };
+    const name = String(body.name == null ? "" : body.name).trim();
+    if (!name) return { status: 400, body: { error: "Staff name is required" } };
+    const cardNo = String(body.card_no == null ? "" : body.card_no).trim();
+    if (!cardNo) return { status: 400, body: { error: "Card number is required" } };
+    const rawId = body.id != null ? String(body.id).trim() : "";
+    const id = rawId || newId();
+    const current = stmt.staffFull.get(user.schoolId, id) || null;
+    return tx(() => {
+      const wanted = cardNo.toLowerCase();
+      const duplicate = stmt.staffCards.all(user.schoolId).find((row) =>
+        row.id !== id && String(row.card_no == null ? "" : row.card_no).trim().toLowerCase() === wanted);
+      if (duplicate) return { status: 409, body: { error: `Card number is already used by ${duplicate.name || "another staff member"}` } };
+      const phone = body.phone !== undefined ? textOrNull(body.phone) : (current ? current.phone : null);
+      const position = body.position !== undefined ? textOrNull(body.position) : (current ? current.position : null);
+      if (current) {
+        stmt.updateStaffRow.run(name, phone, position, cardNo, user.schoolId, id);
+      } else {
+        stmt.insertStaffRow.run(user.schoolId, id, name, phone, position, cardNo);
+      }
+      stmt.deleteStaffClasses.run(user.schoolId, id);
+      stmt.deleteStaffSubjects.run(user.schoolId, id);
+      for (const className of splitList(body.cls)) {
+        const classInfo = ensureClass(user.schoolId, className);
+        if (classInfo) stmt.insertStaffClass.run(user.schoolId, id, classInfo.id);
+      }
+      for (const subjectName of splitList(body.s)) {
+        const subjectInfo = ensureSubject(user.schoolId, subjectName);
+        if (subjectInfo) stmt.insertStaffSubject.run(user.schoolId, id, subjectInfo.id);
+      }
+      setPersonCredential(user.schoolId, "staff", id, name, body, !current);
+      return { status: 200, body: { ok: true, staff: { id, name, card_no: cardNo } } };
+    });
+  }
+
+  function adminDeletePupil(user, body) {
+    if (!user || user.role !== "admin") return { status: 403, body: { error: "Only the admin can delete pupils" } };
+    const id = firstText(body && body.id, body && body.pupil_id);
+    if (!id) return { status: 400, body: { error: "Pupil id is required" } };
+    if (!stmt.pupil.get(user.schoolId, id)) return { status: 404, body: { error: "Pupil not found" } };
+    tx(() => {
+      stmt.deletePupilScores.run(user.schoolId, id);
+      stmt.deletePupilNotes.run(user.schoolId, id);
+      stmt.deletePupilNotices.run(user.schoolId, id);
+      stmt.deletePupilAttendance.run(user.schoolId, id);
+      stmt.deleteFilesFor.run(user.schoolId, "pupil", id);
+      stmt.deleteCred.run(user.schoolId, "pupil", id);
+      stmt.deletePupilRow.run(user.schoolId, id);
+    });
+    return { status: 200, body: { ok: true } };
+  }
+
+  function adminDeleteStaff(user, body) {
+    if (!user || user.role !== "admin") return { status: 403, body: { error: "Only the admin can delete staff" } };
+    const id = firstText(body && body.id, body && body.staff_id);
+    if (!id) return { status: 400, body: { error: "Staff id is required" } };
+    if (!stmt.staff.get(user.schoolId, id)) return { status: 404, body: { error: "Staff not found" } };
+    tx(() => {
+      stmt.deleteStaffClasses.run(user.schoolId, id);
+      stmt.deleteStaffSubjects.run(user.schoolId, id);
+      stmt.deleteStaffAttendance.run(user.schoolId, id);
+      stmt.deleteFilesFor.run(user.schoolId, "staff", id);
+      stmt.deleteCred.run(user.schoolId, "staff", id);
+      stmt.deleteStaffRow.run(user.schoolId, id);
+    });
+    return { status: 200, body: { ok: true } };
+  }
+
+  function billingPupils(user) {
+    if (!user || (user.role !== "admin" && user.role !== "staff")) {
+      return { status: 403, body: { error: "Only the admin or staff can read pupils" } };
+    }
+    const allowed = user.role === "staff" ? new Set(staffClassNames(user).map((name) => String(name).toLowerCase())) : null;
+    let classes = db.prepare("SELECT name FROM classes WHERE school_id = ? ORDER BY name")
+      .all(user.schoolId).map((row) => row.name);
+    let pupils = db.prepare(`SELECT p.id, p.name, p.card_no, p.sex, p.dob, p.parent_phone, c.name AS cls
+      FROM pupils p
+      LEFT JOIN classes c ON c.id = p.class_id AND c.school_id = p.school_id
+      WHERE p.school_id = ?
+      ORDER BY p.name`).all(user.schoolId).map((row) => ({
+      id: row.id,
+      name: row.name,
+      cls: row.cls || "",
+      card_no: String(row.card_no == null ? "" : row.card_no).trim(),
+      sex: row.sex || "",
+      dob: row.dob || "",
+      ph: row.parent_phone || "",
+    }));
+    if (allowed) {
+      classes = classes.filter((name) => allowed.has(String(name).toLowerCase()));
+      pupils = pupils.filter((pupil) => allowed.has(String(pupil.cls || "").toLowerCase()));
+    }
+    return { status: 200, body: { classes, pupils } };
+  }
+
+  function staffClassNames(user) {
+    if (!user || user.role !== "staff") return [];
+    return stmt.staffClassNames.all(user.schoolId, user.subjectId).map((row) => row.name);
+  }
+
+  function staffAssignments(user) {
+    if (!user || user.role !== "staff") return { classes: [], subjects: [] };
+    return {
+      classes: stmt.staffClassNames.all(user.schoolId, user.subjectId).map((row) => row.name),
+      subjects: stmt.staffSubjectNames.all(user.schoolId, user.subjectId).map((row) => row.name),
+    };
+  }
+
+  function pupilGet(user) {
+    if (!user || user.role !== "pupil") {
+      if (user && user.role === "admin") return { status: 403, body: { error: "Open a report card as the pupil" } };
+      return { status: 403, body: { error: "Only a pupil or parent can read this" } };
+    }
+    const pulled = pullSchool(user);
+    if (pulled.status !== 200) return pulled;
+    const meta = pulled.body.meta;
+    const own = (meta.pupils || []).find((p) => String(p.id) === String(user.subjectId));
+    if (!own) return { status: 404, body: { error: "Pupil record not found" } };
+    const ownClass = own.cls || "";
+    const cls = {};
+    if (ownClass && meta.cls && meta.cls[ownClass]) cls[ownClass] = meta.cls[ownClass];
+    const sc = {};
+    for (const [termKey, pupils] of Object.entries(pulled.body.sc || {})) {
+      if (pupils && pupils[own.id] != null) sc[termKey] = { [own.id]: pupils[own.id] };
+    }
+    const cm = {};
+    for (const [termKey, pupils] of Object.entries(meta.cm || {})) {
+      if (pupils && pupils[own.id] != null) cm[termKey] = { [own.id]: pupils[own.id] };
+    }
+    return {
+      status: 200,
+      body: {
+        id: own.id,
+        n: own.name,
+        card_no: own.reg || "",
+        set: meta.set,
+        grades: meta.grades,
+        cls,
+        pupils: [own],
+        sc,
+        cm,
+        lvl: {},
+      },
+    };
+  }
+
+  function attPush(user, body) {
+    if (!user || (user.role !== "admin" && user.role !== "staff")) {
+      return { status: 403, body: { error: "Only staff or the admin can record attendance" } };
+    }
+    const ops = Array.isArray(body.ops) ? body.ops.slice(0, 1000) : [];
+    const allowed = new Set(user.role === "staff" ? staffClassNames(user).map((name) => String(name).toLowerCase()) : []);
+    const res = [];
+    let n = 0;
+    for (const op of ops) {
+      const day = String(op && op.d || "");
+      const kind = String(op && op.kind || "");
+      const key = String(op && op.k || "");
+      let className = String(op && op.c || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !["in", "out", "wait"].includes(kind) || !key) {
+        res.push("bad");
+        continue;
+      }
+      if (key.startsWith("s:") && user.role !== "admin") {
+        res.push("noaccess");
+        continue;
+      }
+      if (key.startsWith("p:")) {
+        const pupil = stmt.pupil.get(user.schoolId, key.slice(2));
+        if (!pupil) {
+          res.push("noaccess");
+          continue;
+        }
+        const row = db.prepare("SELECT name FROM classes WHERE school_id = ? AND id = ?").get(user.schoolId, pupil.class_id);
+        if (row && row.name) className = row.name;
+      }
+      if (user.role === "staff") {
+        if (!className || !allowed.has(className.toLowerCase())) {
+          res.push("noaccess");
+          continue;
+        }
+      }
+      const ts = Number.isFinite(Number(op.ts)) ? Number(op.ts) : Date.now();
+      if (op.rec == null) {
+        db.prepare("DELETE FROM attendance_sync WHERE school_id = ? AND day = ? AND kind = ? AND person_key = ?")
+          .run(user.schoolId, day, kind, key);
+      } else {
+        stmt.upsertAttendanceSync.run(user.schoolId, day, kind, key, className, JSON.stringify(op.rec), ts);
+      }
+      n++;
+      res.push("ok");
+    }
+    return { status: 200, body: { ok: true, n, res } };
+  }
+
+  function attPull(user, body) {
+    if (!user || (user.role !== "admin" && user.role !== "staff" && user.role !== "pupil")) {
+      return { status: 401, body: { error: "Those details are not right" } };
+    }
+    const allowed = user.role === "staff" ? new Set(staffClassNames(user).map((name) => String(name).toLowerCase())) : null;
+    const day = String(body.day || body.d || "");
+    let rows;
+    if (user.role === "pupil") {
+      rows = stmt.attendanceSyncListPerson.all(user.schoolId, "p:" + user.subjectId);
+      if (day) rows = rows.filter((row) => row.day === day);
+    } else if (day) {
+      rows = stmt.attendanceSyncListDay.all(user.schoolId, day);
+    } else {
+      rows = [];
+    }
+    if (allowed) rows = rows.filter((row) => allowed.has(String(row.class_name || "").toLowerCase()));
+    const recs = [];
+    for (const row of rows) {
+      if (!row.rec) continue;
+      let rec;
+      try { rec = JSON.parse(row.rec); } catch { continue; }
+      recs.push({ key: row.kind + "|" + row.person_key, rec });
+    }
+    const fees = [];
+    let allRows = [];
+    if (user.role === "pupil") allRows = stmt.attendanceSyncListPerson.all(user.schoolId, "p:" + user.subjectId);
+    else allRows = db.prepare("SELECT day, kind, person_key, class_name, rec FROM attendance_sync WHERE school_id = ? AND kind = 'out'").all(user.schoolId);
+    for (const row of allRows) {
+      if (row.kind !== "out" || !row.rec) continue;
+      if (allowed && !allowed.has(String(row.class_name || "").toLowerCase())) continue;
+      let rec;
+      try { rec = JSON.parse(row.rec); } catch { continue; }
+      if (!rec || !rec.f || rec.p) continue;
+      fees.push({ d: row.day, k: row.person_key, n: rec.n || "", c: row.class_name || "", f: rec.f });
+    }
+    return { status: 200, body: { recs, fees } };
+  }
+
+  function myAttendance(user) {
+    if (!user || user.role !== "pupil") return { status: 403, body: { error: "Only a pupil or parent can read this" } };
+    const key = "p:" + user.subjectId;
+    const rows = stmt.attendanceSyncListAllPerson.all(user.schoolId, key);
+    const days = new Map();
+    for (const row of rows) {
+      if (!row.rec) continue;
+      let rec;
+      try { rec = JSON.parse(row.rec); } catch { continue; }
+      const entry = days.get(row.day) || { day: row.day };
+      if (row.kind === "in" || row.kind === "out") entry[row.kind] = rec;
+      days.set(row.day, entry);
+    }
+    // Legacy attendance rows only recorded arrival; include them if no sync row exists.
+    for (const row of stmt.attendanceByPerson.all(user.schoolId, "pupil", user.subjectId)) {
+      if (!days.has(row.day)) days.set(row.day, { day: row.day, in: { t: row.marked_at || "" } });
+    }
+    const list = [...days.values()].sort((a, b) => b.day.localeCompare(a.day));
+    return { status: 200, body: { attendance: list } };
+  }
+
+  function billingGet(user) {
+    if (!user || (user.role !== "admin" && user.role !== "pupil")) {
+      return { status: 403, body: { error: "Only the admin or the pupil’s parent can open billing" } };
+    }
+    const row = stmt.billingGet.get(user.schoolId);
+    if (!row) return { status: 200, body: { state: null, updated_at: "" } };
+    let state;
+    try { state = JSON.parse(row.data); } catch { return { status: 200, body: { state: null, updated_at: "" } }; }
+    if (user.role === "pupil") {
+      const own = (state.pupils || []).find((p) => String(p.id) === String(user.subjectId));
+      const scoped = {
+        set: state.set || {},
+        cls: state.cls || {},
+        pupils: own ? [own] : [],
+        pays: (state.pays || []).filter((x) => String(x.pid) === String(user.subjectId)),
+        rc: state.rc,
+        at: state.at,
+      };
+      return { status: 200, body: { state: scoped, updated_at: row.updated_at || "" } };
+    }
+    return { status: 200, body: { state, updated_at: row.updated_at || "" } };
+  }
+
+  function billingPut(user, body) {
+    if (!user || user.role !== "admin") return { status: 403, body: { error: "Only the admin can save billing records" } };
+    let state = body.state;
+    if (typeof state === "string") {
+      try { state = JSON.parse(state); } catch { return { status: 400, body: { error: "Billing data is not valid" } }; }
+    }
+    if (!state || typeof state !== "object" || !Array.isArray(state.pupils)) {
+      return { status: 400, body: { error: "Billing data is not valid" } };
+    }
+    const updated = new Date().toISOString();
+    stmt.billingPut.run(user.schoolId, JSON.stringify(state), updated);
+    return { status: 200, body: { ok: true, updated_at: updated } };
   }
 
   function saveLocation(user, body) {
@@ -387,7 +1148,8 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
   }
 
   function putScore(user, body) {
-    if (user.role === "pupil") return { status: 403, body: { error: "A parent cannot enter marks" } };
+    // Staff have read-only Results; only the school admin enters marks.
+    if (!user || user.role !== "admin") return { status: 403, body: { error: "Only the admin can enter marks" } };
     const pupil = stmt.pupil.get(user.schoolId, String(body.pupil_id || ""));
     if (!pupil) return { status: 404, body: { error: "Pupil not found" } };
     const subject = stmt.subjectByName.get(user.schoolId, String(body.subject || ""));
@@ -507,22 +1269,25 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
       WHERE cs.school_id = ?
       ORDER BY c.name, s.name`).all(user.schoolId);
     for (const link of links) cls[link.class_name].subjects.push(link.subject_name);
-    const pupils = db.prepare("SELECT id, name, class_id, sex, dob, parent_phone FROM pupils WHERE school_id = ? ORDER BY name").all(user.schoolId).map((row) => ({
+    const pupils = db.prepare("SELECT id, name, class_id, sex, dob, parent_phone, card_no FROM pupils WHERE school_id = ? ORDER BY name").all(user.schoolId).map((row) => ({
       id: row.id,
       name: row.name,
       cls: className.get(row.class_id) || "",
       sex: row.sex || "",
       dob: row.dob || "",
       ph: row.parent_phone || "",
+      reg: String(row.card_no == null ? "" : row.card_no).trim(),
     }));
-    const staffRows = db.prepare("SELECT id, name FROM staff WHERE school_id = ? ORDER BY name").all(user.schoolId);
+    const staffRows = db.prepare("SELECT id, name, card_no FROM staff WHERE school_id = ? ORDER BY name").all(user.schoolId);
     const staffClass = db.prepare(`SELECT sc.staff_id, c.name FROM staff_classes sc JOIN classes c ON c.id = sc.class_id WHERE sc.school_id = ?`).all(user.schoolId);
     const staffSubject = db.prepare(`SELECT ss.staff_id, s.name FROM staff_subjects ss JOIN subjects s ON s.id = ss.subject_id WHERE ss.school_id = ?`).all(user.schoolId);
     const tch = staffRows.map((row) => ({
+      id: row.id,
       n: row.name,
       c: "",
       cl: staffClass.filter((link) => link.staff_id === row.id).map((link) => link.name).join(", "),
       s: staffSubject.filter((link) => link.staff_id === row.id).map((link) => link.name).join(", "),
+      reg: String(row.card_no == null ? "" : row.card_no).trim(),
     }));
     const grades = db.prepare("SELECT min_mark, grade, remark FROM grade_bands WHERE school_id = ? ORDER BY sort").all(user.schoolId).map((row) => ({
       min: row.min_mark, g: row.grade || "", r: row.remark || "",
@@ -576,6 +1341,7 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
   }
 
   function putCells(user, body) {
+    if (!user || user.role !== "admin") return { status: 403, body: { error: "Only the admin can enter marks" } };
     const cells = Array.isArray(body.cells) ? body.cells.slice(0, 3000) : [];
     let rejected = 0;
     for (const cell of cells) {
@@ -596,16 +1362,228 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
     return { status: 200, body: { ok: true, rejected } };
   }
 
+  function planRev(row) {
+    const raw = row && row.updated_at;
+    if (raw == null || raw === "") return 0;
+    const text = String(raw);
+    if (/^\d+$/.test(text)) return Number(text);
+    const parsed = Date.parse(text);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  function planExtras(row) {
+    let parsed = null;
+    try { parsed = JSON.parse((row && row.body) || "{}"); } catch { parsed = null; }
+    if (parsed && typeof parsed === "object" && parsed.f && typeof parsed.f === "object") {
+      return { f: parsed.f, extras: parsed };
+    }
+    return { f: parsed && typeof parsed === "object" ? parsed : {}, extras: {} };
+  }
+
+  function planOwnerName(schoolId, ownerId) {
+    if (!ownerId || ownerId === "admin") return "";
+    const person = stmt.staffFull.get(schoolId, ownerId);
+    return person ? person.name : "";
+  }
+
+  function planTime(value) {
+    if (value == null || value === "") return 0;
+    const text = String(value);
+    if (/^\d+$/.test(text)) return Number(text);
+    const parsed = Date.parse(text);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  function readPlanRow(row) {
+    const { f, extras } = planExtras(row);
+    const rev = planRev(row);
+    const comments = db.prepare("SELECT id, author, body, created_at FROM lesson_comments WHERE plan_id = ? ORDER BY created_at, id")
+      .all(row.id).map((c) => ({
+        id: c.id,
+        by: c.author || "",
+        at: planTime(c.created_at),
+        t: c.body || "",
+      }));
+    const ownerName = planOwnerName(row.school_id, row.owner_id);
+    return {
+      id: row.id,
+      own: row.owner_id === "admin" ? "admin" : row.owner_id,
+      owner: ownerName,
+      cls: row.class_name || "",
+      subject: row.subject_name || "",
+      topic: row.topic || "",
+      term: row.term || "",
+      week: row.week == null ? "" : row.week,
+      date: row.plan_date || "",
+      dur: row.duration_minutes || 40,
+      pupils: extras.pupils || "",
+      teacher: extras.teacher || ownerName || "",
+      status: row.status || "draft",
+      f,
+      note: extras.note || "",
+      stamp: extras.stamp || null,
+      comments,
+      at: extras.at || rev,
+      up: rev,
+      rev,
+    };
+  }
+
+  function lpSave(user, body) {
+    if (!user || (user.role !== "admin" && user.role !== "staff")) {
+      return { status: 403, body: { error: "Only staff or the admin can save lesson plans" } };
+    }
+    const plan = body && body.plan;
+    if (!plan || typeof plan !== "object") return { status: 400, body: { error: "Lesson plan is not valid" } };
+    const id = String(plan.id || "").trim();
+    if (!id) return { status: 400, body: { error: "Lesson plan id is required" } };
+    const existing = db.prepare("SELECT * FROM lesson_plans WHERE school_id = ? AND id = ?").get(user.schoolId, id);
+    if (user.role === "staff") {
+      if (existing && existing.owner_id !== user.subjectId) {
+        return { status: 403, body: { error: "That lesson plan belongs to another teacher" } };
+      }
+      if (existing && existing.status === "approved") {
+        return { status: 403, body: { error: "Approved plans are locked" } };
+      }
+      const allowed = new Set(staffClassNames(user).map((name) => String(name).toLowerCase()));
+      const planClass = String(plan.cls == null ? (existing ? existing.class_name || "" : "") : plan.cls).trim();
+      if (!planClass || !allowed.has(planClass.toLowerCase())) {
+        return { status: 403, body: { error: "You can only write plans for your assigned classes" } };
+      }
+    }
+    let status = plan.status === "pending" || plan.status === "draft" || plan.status === "approved" ? plan.status : "draft";
+    if (user.role !== "admin" && status === "approved") {
+      return { status: 403, body: { error: "Only the Head Teacher can approve a plan" } };
+    }
+    if (existing && !plan.status) status = existing.status;
+    const old = existing ? planExtras(existing).extras : {};
+    const extras = {
+      f: plan.f && typeof plan.f === "object" ? plan.f : (existing ? planExtras(existing).f : {}),
+      note: plan.note != null ? String(plan.note) : (old.note || ""),
+      pupils: plan.pupils != null ? String(plan.pupils) : (old.pupils || ""),
+      teacher: plan.teacher != null ? String(plan.teacher) : (old.teacher || ""),
+      stamp: plan.stamp != null ? plan.stamp : (old.stamp || null),
+      at: old.at || (existing ? planRev(existing) : Date.now()),
+    };
+    const ownerId = existing ? existing.owner_id : (user.role === "admin" ? "admin" : user.subjectId);
+    const rev = Math.max(Date.now(), existing ? planRev(existing) + 1 : 0);
+    const now = String(rev);
+    const cls = String(plan.cls == null ? (existing ? existing.class_name || "" : "") : plan.cls).trim();
+    const subject = String(plan.subject == null ? (existing ? existing.subject_name || "" : "") : plan.subject).trim();
+    const topic = String(plan.topic == null ? (existing ? existing.topic || "" : "") : plan.topic).trim();
+    const term = String(plan.term == null ? (existing ? existing.term || "" : "") : plan.term).trim();
+    const week = plan.week == null ? (existing ? existing.week : null) : (String(plan.week).trim() || null);
+    const date = String(plan.date == null ? (existing ? existing.plan_date || "" : "") : plan.date).trim() || null;
+    const durNum = Number(plan.dur);
+    const dur = Number.isFinite(durNum) && durNum > 0 ? Math.round(durNum) : (existing ? existing.duration_minutes : 40);
+    const payload = JSON.stringify(extras);
+    if (existing) {
+      db.prepare(`UPDATE lesson_plans SET owner_id = ?, class_name = ?, subject_name = ?, topic = ?, term = ?, week = ?,
+        plan_date = ?, duration_minutes = ?, status = ?, body = ?, updated_at = ? WHERE school_id = ? AND id = ?`)
+        .run(ownerId, cls || null, subject || null, topic || null, term || null, week, date, dur, status, payload, now, user.schoolId, id);
+    } else {
+      db.prepare(`INSERT INTO lesson_plans (id, school_id, owner_id, class_name, subject_name, topic, term, week, plan_date,
+        duration_minutes, status, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, user.schoolId, ownerId, cls || null, subject || null, topic || null, term || null, week, date, dur, status, payload, now, now);
+    }
+    const row = db.prepare("SELECT * FROM lesson_plans WHERE school_id = ? AND id = ?").get(user.schoolId, id);
+    return { status: 200, body: { ok: true, plan: readPlanRow(row) } };
+  }
+
+  function lpList(user, body) {
+    if (!user || (user.role !== "admin" && user.role !== "staff")) {
+      return { status: 403, body: { error: "Only staff or the admin can read lesson plans" } };
+    }
+    const rows = user.role === "admin"
+      ? db.prepare("SELECT * FROM lesson_plans WHERE school_id = ? ORDER BY updated_at").all(user.schoolId)
+      : db.prepare("SELECT * FROM lesson_plans WHERE school_id = ? AND owner_id = ? ORDER BY updated_at").all(user.schoolId, user.subjectId);
+    const ids = rows.map((row) => row.id);
+    const since = Number(body && body.since) || 0;
+    const plans = rows.map(readPlanRow).filter((plan) => !since || plan.rev > since);
+    return { status: 200, body: { ids, plans } };
+  }
+
+  function lpDel(user, body) {
+    if (!user || (user.role !== "admin" && user.role !== "staff")) {
+      return { status: 403, body: { error: "Only staff or the admin can delete lesson plans" } };
+    }
+    const id = String((body && body.id) || "").trim();
+    if (!id) return { status: 400, body: { error: "Lesson plan id is required" } };
+    const row = db.prepare("SELECT * FROM lesson_plans WHERE school_id = ? AND id = ?").get(user.schoolId, id);
+    if (!row) return { status: 200, body: { ok: true } };
+    if (user.role === "staff") {
+      if (row.owner_id !== user.subjectId) return { status: 403, body: { error: "That lesson plan belongs to another teacher" } };
+      if (row.status === "approved") return { status: 403, body: { error: "Approved plans are locked" } };
+    }
+    tx(() => {
+      db.prepare("DELETE FROM lesson_comments WHERE plan_id = ?").run(id);
+      db.prepare("DELETE FROM lesson_plans WHERE school_id = ? AND id = ?").run(user.schoolId, id);
+    });
+    return { status: 200, body: { ok: true } };
+  }
+
+  function lpReview(user, body) {
+    if (!user || user.role !== "admin") return { status: 403, body: { error: "Only the admin can review lesson plans" } };
+    const id = String((body && body.id) || "").trim();
+    if (!id) return { status: 400, body: { error: "Lesson plan id is required" } };
+    const row = db.prepare("SELECT * FROM lesson_plans WHERE school_id = ? AND id = ?").get(user.schoolId, id);
+    if (!row) return { status: 404, body: { error: "Lesson plan not found" } };
+    const status = body && body.status === "approved" ? "approved" : body && body.status === "draft" ? "draft" : "";
+    if (!status) return { status: 400, body: { error: "Status must be approved or draft" } };
+    const extras = planExtras(row).extras;
+    const by = String((body && body.by) || "").trim();
+    const sig = String((body && body.sig) || "");
+    if (status === "approved") {
+      extras.stamp = { by, sig, at: Date.now() };
+    }
+    const comment = String((body && body.comment) || "").trim();
+    const rev = Math.max(Date.now(), planRev(row) + 1);
+    const now = String(rev);
+    tx(() => {
+      db.prepare("UPDATE lesson_plans SET status = ?, body = ?, updated_at = ? WHERE school_id = ? AND id = ?")
+        .run(status, JSON.stringify(extras), now, user.schoolId, id);
+      if (comment) {
+        db.prepare("INSERT INTO lesson_comments (id, plan_id, author, body, created_at) VALUES (?, ?, ?, ?, ?)")
+          .run(newId(), id, by || "Head Teacher", comment, now);
+      }
+    });
+    const updated = db.prepare("SELECT * FROM lesson_plans WHERE school_id = ? AND id = ?").get(user.schoolId, id);
+    return { status: 200, body: { ok: true, plan: readPlanRow(updated) } };
+  }
+
   return {
     listSchools: () => stmt.schools.all(),
     operator: () => stmt.operator.get() || {},
     authenticate,
+    createSession,
+    deleteSession: (token) => stmt.deleteSession.run(String(token || "")),
+    logAudit,
+    logLoginFailure,
+    auditList,
+    activeSessions,
+    adminSavePupil,
+    adminSaveStaff,
+    adminDeletePupil,
+    adminDeleteStaff,
+    billingPupils,
+    staffClassNames,
+    staffAssignments,
+    pupilGet,
+    attPush,
+    attPull,
+    myAttendance,
+    billingGet,
+    billingPut,
     saveLocation,
     putScore,
     markAttendance,
     listAttendance,
     pullSchool,
     putCells,
+    lpSave,
+    lpList,
+    lpDel,
+    lpReview,
   };
 }
 
@@ -659,8 +1637,8 @@ function importExport(db, dataDir, exportPath, admin) {
   const insertSubject = db.prepare("INSERT INTO subjects (id, school_id, name) VALUES (?, ?, ?)");
   const findSubject = db.prepare("SELECT id FROM subjects WHERE school_id = ? AND lower(name) = lower(?)");
   const insertClassSubject = db.prepare("INSERT OR IGNORE INTO class_subjects (school_id, class_id, subject_id) VALUES (?, ?, ?)");
-  const insertPupil = db.prepare("INSERT INTO pupils (school_id, id, name, class_id, sex, dob, parent_phone) VALUES (?, ?, ?, ?, ?, ?, ?)");
-  const insertStaff = db.prepare("INSERT INTO staff (school_id, id, name, phone, position) VALUES (?, ?, ?, NULL, NULL)");
+  const insertPupil = db.prepare("INSERT INTO pupils (school_id, id, name, class_id, sex, dob, parent_phone, card_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertStaff = db.prepare("INSERT INTO staff (school_id, id, name, phone, position, card_no) VALUES (?, ?, ?, NULL, NULL, ?)");
   const insertStaffClass = db.prepare("INSERT OR IGNORE INTO staff_classes (school_id, staff_id, class_id) VALUES (?, ?, ?)");
   const insertStaffSubject = db.prepare("INSERT OR IGNORE INTO staff_subjects (school_id, staff_id, subject_id) VALUES (?, ?, ?)");
   const insertCred = db.prepare("INSERT INTO credentials (school_id, role, subject_id, salt, code_hash) VALUES (?, ?, ?, ?, ?)");
@@ -734,12 +1712,13 @@ function importExport(db, dataDir, exportPath, admin) {
 
     for (const pupil of meta.pupils || []) {
       if (!pupil || !pupil.id || !pupil.name) continue;
-      insertPupil.run(schoolId, String(pupil.id), String(pupil.name), classIdOf(pupil.cls), textOrNull(pupil.sex), textOrNull(pupil.dob), textOrNull(pupil.ph));
+      insertPupil.run(schoolId, String(pupil.id), String(pupil.name), classIdOf(pupil.cls), textOrNull(pupil.sex), textOrNull(pupil.dob), textOrNull(pupil.ph), textOrNull(pupil.reg));
     }
     for (const teacher of meta.tch || []) {
       const staffId = newId();
       const teacherName = String(teacher && teacher.n || "").trim();
-      insertStaff.run(schoolId, staffId, teacherName);
+      const teacherCard = teacher && (teacher.reg || teacher.card);
+      insertStaff.run(schoolId, staffId, teacherName, textOrNull(teacherCard));
       for (const className of splitList(teacher.cl)) {
         const classId = classIdOf(className);
         if (classId) insertStaffClass.run(schoolId, staffId, classId);

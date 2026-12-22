@@ -40,6 +40,11 @@ function toast(m){const t=$('#t');t.textContent=m;t.className='on';clearTimeout(
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const hhmm=()=>new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 let R=null,A={},P={},U={date:today(),g:'',cam:0,mode:'in',cfg:0,sh:null,lk:null};
+let MY=[];try{MY=JSON.parse(localStorage.getItem('att_my'))||[]}catch(e){}
+const SESSION=()=>{try{return JSON.parse(localStorage.getItem('res_session')||'null')}catch(e){return null}};
+const TOKEN=()=>{const s=SESSION();return (s&&s.token)||''};
+const ROLE=()=>localStorage.getItem('res_adm')?'admin':(SESSION()||{}).role||null;
+const IS_PUPIL=()=>ROLE()==='pupil';
 let C={close:'14:30',grace:10,blk:30,fee:500,base:0,cur:'₦',cc:'234',auto:1};
 try{Object.assign(C,JSON.parse(localStorage.getItem('attcfg1'))||{})}catch(e){}
 try{P=JSON.parse(localStorage.getItem('pik1'))||{}}catch(e){}
@@ -69,7 +74,7 @@ function sync(kind,k,d){d=d||U.date;const c=clsK(k);if(!c)return;const rec=((kin
 function migrate(){if(localStorage.getItem('att_mig1')||!R||!R.pupils)return;
  [['in',A],['out',P]].forEach(([kind,M])=>Object.keys(M).forEach(d=>{if(d.includes('~')||!/^\d{4}-\d{2}-\d{2}$/.test(d))return;Object.entries(M[d]).forEach(([k,r])=>{const c=clsK(k);if(c&&c!=STAFF||c==STAFF&&localStorage.getItem('res_adm'))OB.push({d,c,kind,k,rec:strip(r),ts:r.ts||Date.parse(d+'T00:00:00')||1})})}));
  saveOB();try{localStorage.setItem('att_mig1','1')}catch(e){}}
-async function pushOps(){if(SY.busy||!OB.length||!navigator.onLine||!sCode())return;SY.busy=1;const batch=OB.slice(0,50);
+async function pushOps(){if(SY.busy||!OB.length||!navigator.onLine||!canSync())return;SY.busy=1;const batch=OB.slice(0,50);
  try{const j=await sapi('att_push',{ops:batch.map(({d,c,kind,k,rec,ts,merge})=>({d,c,kind,k,rec,ts,merge}))});OB=OB.filter(x=>!batch.includes(x));saveOB();SY.st='ok';
   if((j.res||[]).some(r=>r=='noaccess'))toast('⚠ Some changes were not allowed for your class')}
  catch(e){SY.st=e.status?'err':'off';SY.msg=e.message}
@@ -78,11 +83,13 @@ function mergeSrv(d,j){let ch=0;(j.recs||[]).forEach(({key,rec})=>{const i=key.i
   if(OB.some(x=>x.d==d&&x.kind==kind&&x.k==k))return;const loc=dm[k];
   if(rec.x){if(loc&&(loc.ts||0)<=rec.ts){delete dm[k];ch=1}return}
   if(!loc||(loc.ts||0)<rec.ts){dm[k]=rec;ch=1}});if(ch){saveA();saveP()}}
-async function pull(){if(!navigator.onLine||!sCode()||!R||!R.pupils||SY.pulling)return;SY.pulling=1;const d=U.date;
+async function pull(){if(!navigator.onLine||!canSync()||SY.pulling)return;
+ if(IS_PUPIL()){await refreshMine(0);return}
+ if(!R||!R.pupils)return;SY.pulling=1;const d=U.date;
  try{await pushOps();const j=await sapi('att_pull',{d});mergeSrv(d,j);FEES=(j.fees||[]);saveOB();if(!OB.length){SY.st='ok'}}
  catch(e){SY.st=e.status?'err':'off';SY.msg=e.message}
  SY.pulling=0;softRender()}
-const syncBadge=()=>!sCode()?'':OB.length?'⏳ '+OB.length+' waiting to sync':SY.st=='ok'?'✓ Synced':SY.st=='err'?'⚠ '+esc(SY.msg||'Not synced'):SY.st=='off'?'Offline · saved on this phone':'';
+const syncBadge=()=>IS_PUPIL()?'':!canSync()?'':OB.length?'⏳ '+OB.length+' waiting to sync':SY.st=='ok'?'✓ Synced':SY.st=='err'?'⚠ '+esc(SY.msg||'Not synced'):SY.st=='off'?'Offline · saved on this phone':'';
 function unpaidList(){const seen=new Set(),out=[];Object.keys(P).forEach(d=>{if(d.includes('~'))return;Object.entries(P[d]).forEach(([k,r])=>{if(!r.f)return;seen.add(d+'|'+k);if(!r.p)out.push({d,k,n:r.n,c:clsK(k),f:r.f})})});
  FEES.forEach(f=>{if(!seen.has(f.d+'|'+f.k))out.push({d:f.d,k:f.k,n:f.n,c:f.c,f:f.f})});return out.sort((a,b)=>b.d<a.d?-1:b.d>a.d?1:String(a.n).localeCompare(String(b.n)))}
 function markPaid(d,k){const r=(P[d]||{})[k];if(r){r.p=1;sync('out',k,d)}else{const f=FEES.find(x=>x.d==d&&x.k==k);if(!f)return;FEES=FEES.filter(x=>x!=f);OB.push({d,c:f.c,kind:'out',k,rec:{p:1},merge:1,ts:Date.now()});saveOB();schedPush();softRender()}}
@@ -91,11 +98,19 @@ function markPaid(d,k){const r=(P[d]||{})[k];if(r){r.p=1;sync('out',k,d)}else{co
 let SMS={on:false,left:0};try{SMS=Object.assign(SMS,JSON.parse(localStorage.getItem('att_sms')||'{}'))}catch(e){}
 let Q=[];try{Q=JSON.parse(localStorage.getItem('att_sq'))||[]}catch(e){}
 const saveQ=()=>{try{localStorage.setItem('att_sq',JSON.stringify(Q))}catch(e){}};
-const sCode=()=>{let c=localStorage.getItem('res_adm');if(c)return c;try{return(JSON.parse(localStorage.getItem('res_tch'))||{}).c||''}catch(e){return''}};
-async function sapi(a,b){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,s:localStorage.getItem('res_sid')||'',code:sCode(),cc:C.cc,...b})});const j=await r.json().catch(()=>({}));if(!r.ok){const e=Error(j.error||'Server error');e.status=r.status;throw e}return j}
+const sCode=()=>localStorage.getItem('res_adm')||'';
+const canSync=()=>!!(sCode()||TOKEN());
+async function sapi(a,b){const tk=TOKEN(),body=Object.assign({a,s:localStorage.getItem('res_sid')||'',cc:C.cc},tk&&!sCode()?{token:tk}:{code:sCode()},b||{});const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok){const e=Error(j.error||'Server error');e.status=r.status;throw e}return j}
+async function refreshMine(show){
+ if(!canSync())return;
+ if(!navigator.onLine){if(show)toast('You are offline');return}
+ try{const j=await sapi('my_attendance',{});MY=Array.isArray(j.attendance)?j.attendance:[];try{localStorage.setItem('att_my',JSON.stringify(MY))}catch(e){}SY.st='ok';SY.msg=''}
+ catch(e){SY.st=e.status?'err':'off';SY.msg=e.message;if(show)toast(e.message)}
+ if(IS_PUPIL())render();
+}
 const saveSMS=()=>{try{localStorage.setItem('att_sms',JSON.stringify(SMS))}catch(e){}};
 const softRender=()=>{if(!U.cam&&!U.sh)render()};
-async function smsInfo(){if(!sCode())return;try{const j=await sapi('sms_info',{});SMS={on:!!j.enabled,left:j.left||0};saveSMS();softRender()}catch(e){if(e.status){SMS.on=false;saveSMS();softRender()}}}
+async function smsInfo(){if(!canSync()||IS_PUPIL())return;try{const j=await sapi('sms_info',{});SMS={on:!!j.enabled,left:j.left||0};saveSMS();softRender()}catch(e){if(e.status){SMS.on=false;saveSMS();softRender()}}}
 const refOf=(kind,k)=>U.date+'|'+k.slice(2)+'|'+kind;
 function mkItem(kind,k,r){const it={kind,pid:k.slice(2),d:U.date,cur:C.cur,close:fmt12(C.close)};if(kind=='in')it.t=r.t;else if(kind=='out'){it.t=r.t;it.m=r.m;it.f=r.f}else{const f=feeFor(nowMin());it.f=f.f;it.inc=C.fee;it.blk=C.blk}return it}
 function enqueue(kind,k){if(!(SMS.on&&C.auto)||k.slice(0,2)!='p:'||U.date!=today()||!phOf(k))return;const rec=kind=='in'?day()[k]:pday()[k];if(!rec||rec.a)return;
@@ -125,10 +140,20 @@ try{A=JSON.parse(localStorage.getItem('att1'))||{}}catch(e){}
 const saveA=()=>{try{localStorage.setItem('att1',JSON.stringify(A))}catch(e){toast('Phone storage is full')}};
 const set=()=>(R&&R.set)||{},imgs=()=>(R&&R.img)||{},day=()=>A[U.date]=A[U.date]||{};
 const STAFF='Teachers & staff';
-function staff(){const a=[];(R.tch||[]).forEach(t=>{const n=String(t.n||'').trim();if(n)a.push({k:'s:t:'+n.toLowerCase(),n})});
- try{((JSON.parse(localStorage.getItem('idc1'))||{}).x||[]).forEach(x=>a.push({k:'s:m:'+x.id,n:x.n}))}catch(e){}return a.sort((x,y)=>x.n.localeCompare(y.n))}
+function staff(){const a=[];let idc={};try{idc=JSON.parse(localStorage.getItem('idc1'))||{}}catch(e){}const st=idc.st||{};
+ (R.tch||[]).forEach(t=>{const n=String(t.n||'').trim();if(!n)return;const lk='t:'+n.toLowerCase(),ex=st[lk]||{},reg=String(t.reg||t.card||'').trim(),no=String(ex.no||'').trim(),o={k:'s:t:'+n.toLowerCase(),n};if(no)o.no=no;else if(reg)o.no=reg;if(reg)o.reg=reg;else if(no)o.reg=no;a.push(o)});
+ (idc.x||[]).forEach(x=>{const ex=st['m:'+x.id]||{},no=String(ex.no||'').trim(),o={k:'s:m:'+x.id,n:x.n};if(no){o.no=no;o.reg=no}a.push(o)});
+ return a.sort((x,y)=>x.n.localeCompare(y.n))}
 const group=()=>U.g==STAFF?staff():(R.pupils||[]).filter(p=>p.cls==U.g).map(p=>({k:'p:'+p.id,n:p.name,i:p.id})).sort((x,y)=>x.n.localeCompare(y.n));
-function who(txt){const m=String(txt).split('|');if(m[0]!='SM1')return null;const clean=v=>String(v).replace(/\|/g,' ');
+function who(txt){const raw=String(txt==null?'':txt).trim(),low=raw.toLowerCase();
+ if(raw){const ps=R.pupils||[];let p=ps.find(x=>String(x.reg==null?'':x.reg).trim()===raw);
+  if(!p)p=ps.find(x=>{const r=String(x.reg==null?'':x.reg).trim();return r&&r.toLowerCase()===low});
+  if(p)return{k:'p:'+p.id,n:p.name,i:p.id,sub:p.cls};
+  const S=staff(),cards=x=>[x.no,x.reg].map(v=>String(v==null?'':v).trim()).filter(Boolean);
+  let s=S.find(x=>cards(x).some(c=>c===raw));
+  if(!s)s=S.find(x=>cards(x).some(c=>c.toLowerCase()===low));
+  if(s)return{k:s.k,n:s.n,sub:'Staff'}}
+ const m=String(txt).split('|');if(m[0]!='SM1')return null;const clean=v=>String(v).replace(/\|/g,' ');
  if(m[1]=='p'){const p=(R.pupils||[]).find(x=>clean(x.id)==m[2])||(m[3]&&(R.pupils||[]).find(x=>x.reg&&clean(x.reg)==m[3]));return p?{k:'p:'+p.id,n:p.name,i:p.id,sub:p.cls}:null}
  if(m[1]=='s'){const s=staff().find(x=>clean(x.k.slice(2))==m[2]);return s?{k:s.k,n:s.n,sub:'Staff'}:null}return null}
 
@@ -136,11 +161,22 @@ function unpaid(){const l=unpaidList();return{t:l.reduce((a,x)=>a+x.f,0),n:new S
 function pending(){const G=group(),M=U.mode,src=M=='out'?(P[U.date]||{}):day();return G.filter(x=>src[x.k]&&!src[x.k].a&&phOf(x.k))}
 function unpaidCard(){const l=unpaidList();if(!l.length)return'';const t=l.reduce((a,x)=>a+x.f,0);
  return`<div class="card"><h3>Unpaid late fees (${l.length})</h3><p class="mu a">Total ${money(t)}. Tap Paid when the parent pays at the office.</p>${l.slice(0,40).map(x=>`<div class="rw"><div class="nm">${esc(x.n)}<div class="mu">${esc(x.c)} · ${esc(x.d)}</div></div><div class="st">${money(x.f)}</div><button class="sm" onclick="markPaid('${esc(x.d)}',this.dataset.k)" data-k="${esc(x.k)}">Paid</button></div>`).join('')}${l.length>40?'<p class="mu">Showing the first 40.</p>':''}</div>`}
+function fmtDay(d){const x=new Date(d+'T00:00');return isNaN(x)?esc(d):x.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short',year:'numeric'})}
+function renderPupil(){
+ const s=set(),hd=`<header>${s.logo?`<img src="${s.logo}" alt="">`:''}<div><b>${esc(s.school||'Attendance')}</b><small>Daily attendance</small></div></header>`;
+ const p=(R.pupils||[])[0]||{};
+ const rows=MY.slice().sort((a,b)=>String(b.day).localeCompare(String(a.day))).map(x=>{
+  const inT=x.in&&x.in.t?esc(x.in.t):'—',outT=x.out&&x.out.t?esc(x.out.t):'—';
+  const late=(x.out&&x.out.f)?`<div class="fee">Late fee ${money(x.out.f)}${x.out.p?' · Paid ✓':' · Unpaid'}</div>`:'';
+  return `<div class="rw" style="cursor:default"><div class="nm">${fmtDay(x.day)}</div><div class="st${x.in?' on':''}" style="min-width:auto">Arrival <b>${inT}</b></div><div class="st${x.out?' on':''}" style="min-width:auto">Departure <b>${outT}</b>${late}</div></div>`}).join('')||'<p class="mu">No attendance records yet.</p>';
+ $('#app').innerHTML=hd+`<main><div class="card"><h3>${esc(p.name||'Pupil')}</h3><p class="mu">${esc(p.cls||'')}</p><div class="row"><button class="pri" onclick="refreshMine(1)">🔄 Refresh</button></div></div><div class="card"><h3>Daily attendance</h3><p class="mu">Your child’s arrival and departure times each day.</p>${rows}</div></main>`;
+}
 function render(){
  loadR();const s=set(),hd=`<header>${s.logo?`<img src="${s.logo}" alt="">`:''}<div><b>${esc(s.school||'Attendance')}</b><small>Attendance${syncBadge()?' · '+syncBadge():''}</small></div></header>`;
- if(!R||!R.set||!(localStorage.getItem('res_adm')||localStorage.getItem('res_tch'))){$('#app').innerHTML=hd+'<main><div class="card empty"><h3>Log in first</h3><p class="mu">Open the Results app and log in with your access code. Then come back here.</p></div></main>';return}
- const cs=Object.keys(R.cls||{}).concat(localStorage.getItem('res_adm')?[STAFF]:[]);
- if(!cs.length){$('#app').innerHTML=hd+'<main><div class="card empty"><h3>No classes yet</h3><p class="mu">Add classes and pupils in the Results app first.</p></div></main>';return}
+ if(IS_PUPIL()){if(!R||!R.set){$('#app').innerHTML=hd+'<main><div class="card empty"><h3>No school data yet</h3><p class="mu">Open the School Manager app and log in again.</p></div></main>';return}renderPupil();return}
+ if(!R||!R.set||!canSync()){$('#app').innerHTML=hd+'<main><div class="card empty"><h3>Log in first</h3><p class="mu">Open the School Manager app and log in with your school account. Then come back here.</p></div></main>';return}
+ const isAdmin=ROLE()==='admin',cs=Object.keys(R.cls||{}).concat(isAdmin?[STAFF]:[]);
+ if(!cs.length){$('#app').innerHTML=hd+'<main><div class="card empty"><h3>No classes yet</h3><p class="mu">'+(isAdmin?'Add classes and pupils in the Results app first.':'No classes have been assigned to you yet.')+'</p></div></main>';return}
  if(!cs.includes(U.g))U.g=cs[0];
  const isS=U.g==STAFF,M=isS?'in':U.mode,G=group(),d=day(),pd=P[U.date]||{},np=G.filter(x=>d[x.k]).length,pk=G.filter(x=>pd[x.k]),lt=pk.filter(x=>pd[x.k].f),ltot=lt.reduce((a,x)=>a+pd[x.k].f,0),still=G.filter(x=>d[x.k]&&!pd[x.k]),un=unpaid(),pend=isS?[]:pending();
  const rows=G.map((x,i)=>{let sx,cls='',rec;
@@ -237,5 +273,15 @@ function hit(txt){const n=Date.now();if(txt==last.t&&n-last.at<3000)return;last=
  d[p.k]={t:hhmm(),n:p.n};saveA();enqueue('in',p.k);sync('in',p.k);beep(1);say('ok','✓ '+p.n+(p.sub?' · '+p.sub:'')+' — present '+d[p.k].t,'in',al);refreshLive()}
 function refreshLive(){const keep=$('#res');render();const r=$('#res');if(keep&&r)r.replaceWith(keep)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&U.cam){stop();U.cam=0;render()}});
-loadR();migrate();render();smsInfo();flush();pull();setInterval(flush,5000);setInterval(()=>{if(!document.hidden&&!U.cam)pull()},20000);addEventListener('online',()=>{smsInfo();flush();pull()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+loadR();
+if(IS_PUPIL()){
+ render();refreshMine(0);setInterval(()=>{if(!document.hidden)refreshMine(0)},60000);
+ addEventListener('online',()=>refreshMine(1));
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMine(0)});
+}else{
+ migrate();render();smsInfo();flush();pull();
+ setInterval(flush,5000);setInterval(()=>{if(!document.hidden&&!U.cam)pull()},20000);
+ addEventListener('online',()=>{smsInfo();flush();pull()});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+}
 </script></body></html>

@@ -38,50 +38,285 @@ function send(res, status, obj) {
   res.end(body);
 }
 
-function handle(body) {
-  if (body.a === "schools") return { status: 200, body: { schools: data.listSchools() } };
-  if (body.a === "biz_info") return { status: 200, body: data.operator() };
-  const user = data.authenticate(body);
-  if (body.a === "login") {
-    if (!user) return { status: 401, body: { error: "Those details are not right" } };
-    const role = user.role === "staff" && !body.role ? "teacher" : user.role;
-    return { status: 200, body: { role, school: user.schoolName, sid: user.schoolId, id: user.subjectId, name: user.name, exp: user.paidUntil } };
+const AUDIT_ACTIONS = new Set([
+  "push_meta", "push_all", "put_cells", "put_img", "put_imgs", "score_put",
+  "save_location", "attendance_mark", "att_push", "billing_put",
+  "admin_save_pupil", "admin_save_staff", "admin_delete_pupil", "admin_delete_staff",
+  "lp_save", "lp_del", "lp_review",
+]);
+
+function actionDetail(action, body) {
+  const b = body || {};
+  if (action === "put_cells") return { cells: Array.isArray(b.cells) ? b.cells.length : 0 };
+  if (action === "score_put") {
+    return { pupil_id: b.pupil_id, subject: b.subject, component: b.component, session: b.session, term: b.term, value: b.value };
   }
-  if (!user) return { status: 401, body: { error: "Those details are not right" } };
-  if (body.a === "push_meta" || body.a === "push_all") {
-    if (user.role !== "admin") return { status: 401, body: { error: "Those details are not right" } };
-    return { status: 200, body: { ok: true } };
+  if (action === "admin_save_pupil") {
+    return { id: b.id || "", name: b.name || "", cls: b.cls || "", card_no: b.card_no || "" };
   }
-  switch (body.a) {
-    case "pull":
-      return data.pullSchool(user);
-    case "put_cells":
-      return data.putCells(user, body);
-    case "get_imgs":
-      return { status: 200, body: { imgs: {} } };
-    case "put_img":
-    case "put_imgs":
-      return { status: 200, body: { ok: true, n: 0, t: {} } };
-    case "teacher_get": {
-      if (user.role !== "staff") return { status: 401, body: { error: "Those details are not right" } };
-      const pulled = data.pullSchool(user);
-      if (pulled.status !== 200) return pulled;
-      const meta = pulled.body.meta;
-      return { status: 200, body: { n: user.name || "Teacher", s: [], cl: [], set: meta.set, grades: meta.grades, cls: meta.cls, pupils: meta.pupils, sc: pulled.body.sc, cm: meta.cm, lvl: {} } };
-    }
-    case "save_location":
-      return data.saveLocation(user, body);
-    case "score_put":
-      return data.putScore(user, body);
-    case "attendance_mark":
-      return data.markAttendance(user, body);
-    case "attendance":
-      return data.listAttendance(user, body);
-    default:
-      return { status: 400, body: { error: "That action is not in this build yet" } };
+  if (action === "admin_save_staff") {
+    return { id: b.id || "", name: b.name || "", card_no: b.card_no || "", cls: b.cls || "", subjects: b.s || "" };
   }
+  if (action === "admin_delete_pupil" || action === "admin_delete_staff" || action === "lp_del") return { id: b.id || "" };
+  if (action === "billing_put") {
+    let state = b.state;
+    if (typeof state === "string") { try { state = JSON.parse(state); } catch { state = null; } }
+    return {
+      pupils: Array.isArray(state && state.pupils) ? state.pupils.length : null,
+      payments: Array.isArray(state && state.pays) ? state.pays.length : null,
+    };
+  }
+  if (action === "att_push") {
+    const ops = Array.isArray(b.ops) ? b.ops : [];
+    return {
+      ops: ops.length,
+      days: [...new Set(ops.map((op) => op && op.d).filter(Boolean))].slice(0, 20),
+      kinds: [...new Set(ops.map((op) => op && op.kind).filter(Boolean))],
+    };
+  }
+  if (action === "attendance_mark") return { person_kind: b.person_kind, person_id: b.person_id, day: b.day };
+  if (action === "save_location") return { lat: b.lat, lng: b.lng };
+  if (action === "lp_save") {
+    const plan = b.plan || {};
+    return { id: plan.id || "", cls: plan.cls || "", subject: plan.subject || "", topic: plan.topic || "", status: plan.status || "" };
+  }
+  if (action === "lp_review") return { id: b.id || "", status: b.status || "", by: b.by || "" };
+  if (action === "put_img") return { pupil_id: b.pid || "" };
+  if (action === "put_imgs") return { count: b.imgs && typeof b.imgs === "object" ? Object.keys(b.imgs).length : 0 };
+  if (action === "push_meta" || action === "push_all") {
+    const meta = b.meta || {};
+    return {
+      pupils: Array.isArray(meta.pupils) ? meta.pupils.length : null,
+      classes: meta.cls && typeof meta.cls === "object" ? Object.keys(meta.cls).length : null,
+    };
+  }
+  return {};
 }
 
+function auditOutcome(result) {
+  if (result.status < 400) return "success";
+  return result.status === 401 || result.status === 403 ? "denied" : "failed";
+}
+
+function auditResult(user, body, result, meta) {
+  if (!AUDIT_ACTIONS.has(body.a)) return;
+  const detail = actionDetail(body.a, body);
+  detail.status = result.status;
+  if (result.body && result.body.error) detail.error = String(result.body.error);
+  data.logAudit({
+    schoolId: user.schoolId,
+    actorRole: user.role,
+    actorId: user.subjectId || "",
+    actorName: user.name || "",
+    action: body.a,
+    outcome: auditOutcome(result),
+    detail,
+    ip: meta && meta.ip,
+    userAgent: meta && meta.userAgent,
+  });
+}
+
+function handle(body, meta) {
+  const m = meta || {};
+  if (body.a === "schools") return { status: 200, body: { schools: data.listSchools() } };
+  if (body.a === "biz_info") return { status: 200, body: data.operator() };
+  if (body.a === "logout") {
+    const who = body.token ? data.authenticate({ token: body.token }) : null;
+    if (body.token) data.deleteSession(body.token);
+    if (who) {
+      data.logAudit({
+        schoolId: who.schoolId,
+        actorRole: who.role,
+        actorId: who.subjectId || "",
+        actorName: who.name || "",
+        action: "logout",
+        outcome: "success",
+        detail: { role: who.role, school: who.schoolName },
+        ip: m.ip,
+        userAgent: m.userAgent,
+      });
+    }
+    return { status: 200, body: { ok: true } };
+  }
+  const user = data.authenticate(body);
+  if (body.a === "login") {
+    if (!user) {
+      data.logLoginFailure(body, m);
+      return { status: 401, body: { error: "Those details are not right" } };
+    }
+    const role = user.role === "staff" && !body.role ? "teacher" : user.role;
+    const reused = !!user.token;
+    const token = user.token || data.createSession(user);
+    // Token validation checks (e.g. subscription banner) touch the session's
+    // last-seen time but are not new logins.
+    if (!reused) {
+      data.logAudit({
+        schoolId: user.schoolId,
+        actorRole: user.role,
+        actorId: user.subjectId || "",
+        actorName: user.name || "",
+        action: "login",
+        outcome: "success",
+        detail: {
+          role: user.role,
+          school: user.schoolName,
+          method: body.role ? "credentials" : "access_code",
+        },
+        ip: m.ip,
+        userAgent: m.userAgent,
+      });
+    }
+    return { status: 200, body: { role, school: user.schoolName, sid: user.schoolId, id: user.subjectId, name: user.name, exp: user.paidUntil, token } };
+  }
+  if (!user) {
+    if (!["schools", "biz_info"].includes(body.a)) {
+      data.logAudit({
+        schoolId: null,
+        actorRole: String(body.role || "unknown"),
+        actorId: "",
+        actorName: "",
+        action: "request_denied",
+        outcome: "denied",
+        detail: {
+          action: String(body.a || ""),
+          role: body.role || undefined,
+          school: body.school || body.s || undefined,
+          reason: "unauthenticated",
+        },
+        ip: m.ip,
+        userAgent: m.userAgent,
+      });
+    }
+    return { status: 401, body: { error: "Those details are not right" } };
+  }
+  if (body.a === "push_meta" || body.a === "push_all") {
+    const result = user.role !== "admin"
+      ? { status: 401, body: { error: "Those details are not right" } }
+      : { status: 200, body: { ok: true } };
+    auditResult(user, body, result, m);
+    return result;
+  }
+  let result;
+  switch (body.a) {
+    case "pull":
+      result = user.role !== "admin"
+        ? { status: 403, body: { error: "Only the admin can read the whole school" } }
+        : data.pullSchool(user);
+      break;
+    case "put_cells":
+      result = data.putCells(user, body);
+      break;
+    case "get_imgs":
+      result = { status: 200, body: { imgs: {} } };
+      break;
+    case "put_img":
+    case "put_imgs":
+      result = { status: 200, body: { ok: true, n: 0, t: {} } };
+      break;
+    case "teacher_get": {
+      if (user.role !== "staff") { result = { status: 401, body: { error: "Those details are not right" } }; break; }
+      const pulled = data.pullSchool(user);
+      if (pulled.status !== 200) { result = pulled; break; }
+      const meta = pulled.body.meta;
+      // Teachers only receive the classes assigned to them in staff_classes
+      // (and pupils in those classes); subjects stay attached to each class.
+      const assignments = data.staffAssignments(user) || { classes: [], subjects: [] };
+      const allowed = new Set((assignments.classes || []).map((name) => String(name).toLowerCase()));
+      const scopedCls = {};
+      for (const [name, info] of Object.entries(meta.cls || {})) {
+        if (allowed.has(String(name).toLowerCase())) scopedCls[name] = info;
+      }
+      const scopedPupils = (meta.pupils || []).filter((pupil) => allowed.has(String(pupil.cls || "").toLowerCase()));
+      const allowedPupilIds = new Set(scopedPupils.map((pupil) => String(pupil.id)));
+      const scopedSc = {};
+      for (const [termKey, pupils] of Object.entries(pulled.body.sc || {})) {
+        const keep = {};
+        for (const [pid, marks] of Object.entries(pupils || {})) {
+          if (allowedPupilIds.has(String(pid))) keep[pid] = marks;
+        }
+        if (Object.keys(keep).length) scopedSc[termKey] = keep;
+      }
+      const scopedCm = {};
+      for (const [termKey, pupils] of Object.entries(meta.cm || {})) {
+        const keep = {};
+        for (const [pid, note] of Object.entries(pupils || {})) {
+          if (allowedPupilIds.has(String(pid))) keep[pid] = note;
+        }
+        if (Object.keys(keep).length) scopedCm[termKey] = keep;
+      }
+      result = { status: 200, body: { n: user.name || "Teacher", s: assignments.subjects || [], cl: assignments.classes || [], set: meta.set, grades: meta.grades, cls: scopedCls, pupils: scopedPupils, sc: scopedSc, cm: scopedCm, lvl: {} } };
+      break;
+    }
+    case "pupil_get":
+      result = data.pupilGet(user);
+      break;
+    case "att_push":
+      result = data.attPush(user, body);
+      break;
+    case "att_pull":
+      result = data.attPull(user, body);
+      break;
+    case "my_attendance":
+      result = data.myAttendance(user);
+      break;
+    case "billing_get":
+      result = data.billingGet(user);
+      break;
+    case "billing_put":
+      result = data.billingPut(user, body);
+      break;
+    case "save_location":
+      result = data.saveLocation(user, body);
+      break;
+    case "score_put":
+      result = data.putScore(user, body);
+      break;
+    case "attendance_mark":
+      result = data.markAttendance(user, body);
+      break;
+    case "attendance":
+      result = data.listAttendance(user, body);
+      break;
+    case "admin_save_pupil":
+      result = data.adminSavePupil(user, body);
+      break;
+    case "admin_save_staff":
+      result = data.adminSaveStaff(user, body);
+      break;
+    case "admin_delete_pupil":
+      result = data.adminDeletePupil(user, body);
+      break;
+    case "admin_delete_staff":
+      result = data.adminDeleteStaff(user, body);
+      break;
+    case "billing_pupils":
+      result = data.billingPupils(user, body);
+      break;
+    case "lp_save":
+      result = data.lpSave(user, body);
+      break;
+    case "lp_list":
+      result = data.lpList(user, body);
+      break;
+    case "lp_del":
+      result = data.lpDel(user, body);
+      break;
+    case "lp_review":
+      result = data.lpReview(user, body);
+      break;
+    case "audit_list":
+      result = data.auditList(user, body);
+      break;
+    case "sessions_list":
+      result = data.activeSessions(user);
+      break;
+    default:
+      result = { status: 400, body: { error: "That action is not in this build yet" } };
+      break;
+  }
+  auditResult(user, body, result, m);
+  return result;
+}
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8" };
 
 function serveStatic(req, res) {
@@ -107,7 +342,9 @@ createServer(async (req, res) => {
     let body;
     try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); }
     catch { send(res, 400, { error: "Bad request" }); return; }
-    const result = handle(body);
+    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    const meta = { ip: forwarded || req.socket.remoteAddress || "", userAgent: req.headers["user-agent"] || "" };
+    const result = handle(body, meta);
     if (result.status === 401) await new Promise((r) => setTimeout(r, 400));
     send(res, result.status, result.body);
     return;

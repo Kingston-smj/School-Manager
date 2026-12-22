@@ -83,12 +83,13 @@ function toast(m){const t=$('#t');t.textContent=m;t.className='on';clearTimeout(
 const LK='lp2:';let R=null,P={plans:[],k:'',since:0},V={view:'home',id:null,busy:0,form:{dur:40},fl:{cls:'',st:''},rc:'',rn:localStorage.getItem('lp_rn')||''},SY={busy:0,ok:0},SG={d:0,cl:0};
 const loadR=()=>{try{R=JSON.parse(localStorage.getItem('res1'))}catch(e){R=null}};
 const set=()=>(R&&R.set)||{},col=()=>'#15803D';
-const AC=()=>localStorage.getItem('res_adm')||'',TI=()=>{try{return JSON.parse(localStorage.getItem('res_tch'))}catch(e){return null}},CODE=()=>AC()||(TI()||{}).c||'';
-const who=()=>AC()?'':((TI()||{}).n||'');
+const SESSION=()=>{try{return JSON.parse(localStorage.getItem('res_session')||'null')}catch(e){return null}},TOKEN=()=>(SESSION()||{}).token||'';
+const AC=()=>localStorage.getItem('res_adm')||'',TI=()=>{try{return JSON.parse(localStorage.getItem('res_tch'))}catch(e){return null}},CODE=()=>AC()||TOKEN()||(TI()||{}).c||'';
+const who=()=>AC()?'':((TI()||{}).n||(SESSION()||{}).name||'');
 const cur=()=>P.plans.find(p=>p.id==V.id);
 /* each login (admin or one teacher) gets its own private copy of the plans on this phone */
 const hsh=s=>{let h=5381;for(const c of String(s))h=((h*33)^c.charCodeAt(0))>>>0;return h.toString(36)};
-const own=()=>AC()?'admin':'t'+hsh(CODE());
+const own=()=>AC()?'admin':'t'+hsh((SESSION()||{}).id||(TI()||{}).n||CODE());
 const saveLocal=()=>{try{localStorage.setItem(LK+P.k,JSON.stringify({plans:P.plans,since:P.since}))}catch(e){toast('Phone storage is full')}badge()};
 function loadP(){const k=own();if(P.k===k)return;P={plans:[],k,since:0};
  try{const d=JSON.parse(localStorage.getItem(LK+k));if(d&&Array.isArray(d.plans)){P.plans=d.plans;P.since=d.since||0}
@@ -147,7 +148,7 @@ const stb=p=>`<span class="stt s-${st(p)}">${ST[st(p)]}</span>`;
 const stampH=p=>{const s=set(),m=p.stamp||{};return `<div class="stm">${m.sig?`<img class="sgn" src="${m.sig}" alt="">`:''}<div class="rd">${s.stamp?`<img src="${s.stamp}" alt="" style="height:44px;display:block;margin:0 auto 2px">`:''}APPROVED<br><b>${esc(m.by||'')}</b><br>${m.at?esc(new Date(m.at).toLocaleDateString('en-GB')):''}</div></div>`};
 
 /* ---------- cloud sync (offline first) ---------- */
-const api=(a,x)=>fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,s:SID(),code:CODE(),...x})}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.error||'Server error ('+r.status+')'),{st:r.status,j});return j});
+const api=(a,x)=>{const tk=TOKEN();return fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({a,s:SID()},tk?{token:tk}:{code:CODE()},x||{}))}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.error||'Server error ('+r.status+')'),{st:r.status,j});return j})};
 const slim=p=>({id:p.id,cls:p.cls,subject:p.subject,topic:p.topic,term:p.term,week:p.week,date:p.date,dur:p.dur,pupils:p.pupils,teacher:p.teacher,f:p.f,status:p.status});
 let stT;function sched(){clearTimeout(stT);stT=setTimeout(sync,1500)}
 function badge(){const e=$('#sy');if(!e)return;const n=P.plans.filter(p=>p.dirty).length;let c,t;
@@ -335,7 +336,7 @@ async function docDocx(){const p=cur();if(!p)return;toast('Making Word file…')
  catch(e){toast(e.message)}}
 
 const soft=()=>{const e=document.activeElement;if(!(e&&/INPUT|TEXTAREA|SELECT/.test(e.tagName)&&$('#app').contains(e))&&$('#m').style.display!='block'&&!V.busy&&V.view=='home')render()};
-addEventListener('storage',e=>{if(e.key=='res1'||e.key=='res_adm'||e.key=='res_tch'||e.key==null)soft()});
+addEventListener('storage',e=>{if(e.key=='res1'||e.key=='res_adm'||e.key=='res_tch'||e.key=='res_session'||e.key==null)soft()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){soft();sync()}});
 addEventListener('online',()=>sync());addEventListener('offline',badge);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

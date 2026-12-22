@@ -973,6 +973,9 @@ const slug=s=>String(s).replace(/[^\p{L}\p{N}-]+/gu,'_');
 /* ---------- data: school data is read from the Results app (read only); card extras are kept here ---------- */
 const DK='idc1';
 let R=null,D={tab:'pupil',c:'',fm:'card',v:'',note:'Scan this card for attendance',nv:1,st:{},x:[]},CUR=[];
+const SESSION=()=>{try{return JSON.parse(localStorage.getItem('res_session')||'null')}catch(e){return null}};
+const ROLE=()=>localStorage.getItem('res_adm')?'admin':(SESSION()||{}).role||null;
+const IS_PUPIL=()=>ROLE()==='pupil';
 const loadR=()=>{try{R=JSON.parse(localStorage.getItem('res1'))}catch(e){R=null}};
 try{Object.assign(D,JSON.parse(localStorage.getItem(DK))||{})}catch(e){}
 if(!D.nv){D.nv=1;if(!D.note)D.note='Scan this card for attendance'}
@@ -983,7 +986,7 @@ const col=()=>/^#[0-9a-f]{6}$/i.test(set().color)?set().color:'#4f46e5';
 const byName=(a,b)=>a.n.localeCompare(b.n);
 function items(kind){
  if(kind=='pupil')return (R.pupils||[]).filter(p=>p.cls==D.c).map(p=>({k:p.id,n:p.name,o:p})).sort(byName);
- const a=[];(R.tch||[]).forEach(t=>{const n=String(t.n||'').trim();if(n)a.push({k:'t:'+n.toLowerCase(),n,o:{s:t.s||'',cl:t.cl||'',role:'Teacher'}})});
+ const a=[];(R.tch||[]).forEach(t=>{const n=String(t.n||'').trim();if(n)a.push({k:'t:'+n.toLowerCase(),n,o:{s:t.s||'',cl:t.cl||'',role:'Teacher',reg:t.reg||'',card:t.card||''}})});
  (D.x||[]).forEach(x=>a.push({k:'m:'+x.id,n:x.n,o:{s:'',cl:'',role:'',m:1}}));return a}
 const initials=n=>String(n).split(/\s+/).filter(w=>w&&!/^(mr|mrs|ms|miss|dr|prof|engr|pastor|rev|chief|alhaji|alhaja)\.?$/i.test(w)).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 
@@ -996,9 +999,9 @@ const head=()=>{const s=set();return `<div class="hd">${s.logo?`<img src="${s.lo
 const wm=()=>set().logo?`<img class="wm" src="${set().logo}" alt="">`:'';
 function front(kind,it,flat){
  const c=col(),pup=kind=='pupil',k=pup?c:shade(c,-110),o=it.o,x=xo(it.k),im=pup?imgs()[it.k]:x.p,s=set();
- const id=pup?(o.reg||''):(x.no||''),role=x.r!=null&&x.r!==''?x.r:o.role;
+ const rawId=pup?(o.reg||''):(x.no||o.reg||o.card||''),id=String(rawId==null?'':rawId).trim(),role=x.r!=null&&x.r!==''?x.r:o.role;
  const sub=pup?o.cls:[role,o.cl].filter(Boolean).join(' · ');
- const qr=qrImg('SM1|'+(pup?'p':'s')+'|'+String(it.k).replace(/\|/g,' ')+'|'+id.replace(/\|/g,' '));
+ const qr=id?qrImg(id):'';
  return `<div class="idc${flat}" style="--c:${c};--k:${k}">${wm()}${head()}<div class="bd"><div class="ph">${im?`<img src="${im}" alt="">`:esc(initials(it.n))}</div><div class="nm2">${esc(it.n)}</div>${id?`<div class="rg">${esc(id)}</div>`:''}${sub?`<div class="sb">${esc(sub)}</div>`:''}${qr?`<div class="qr"><img src="${qr}" alt=""></div>`:''}${D.note?`<div class="nt">${esc(D.note)}</div>`:''}</div><div class="if">${pup?'PUPIL':'STAFF'} · ${esc(s.session)}</div></div>`}
 function back(kind,it,flat){
  const s=set(),c=col(),pup=kind=='pupil',k=pup?c:shade(c,-110),o=it.o,x=xo(it.k),ph=pup?o.ph:x.ph,role=x.r!=null&&x.r!==''?x.r:o.role;
@@ -1018,9 +1021,17 @@ function render(){
  loadR();const s=set(),hdr=`<header>${s.logo?`<img src="${s.logo}" alt="">`:''}<div><b>${esc(s.school||'School ID Cards')}</b><small>ID cards · ${esc(s.session||'')}</small></div><button onclick="render();toast('Refreshed')">↻ Refresh</button></header>`;
  let body;
  if(!R||!R.set)body=msg('No school data on this phone yet','Open the Results app, log in with the admin code and add your classes and pupils. Then come back here.');
+ else if(IS_PUPIL())body=pupilMain();
  else if(!localStorage.getItem('res_adm'))body=msg('Admin only','ID cards can only be made by the school admin. Log in as admin in the Results app.');
  else body=main();
  $('#app').innerHTML=hdr+'<main>'+body+'</main>'}
+function pupilMain(){
+ const p=(R.pupils||[])[0];
+ if(!p)return msg('No pupil record','Your school has not added your pupil record yet.');
+ D.tab='pupil';D.c=p.cls||'';D.fm='card';
+ const it={k:p.id,n:p.name,o:p};CUR=[it];
+ const row=(l,v)=>v?`<div class="kv"><span>${l}</span><b>${esc(v)}</b></div>`:'';
+ return `<div class="card"><h3>${esc(p.name)}</h3>${row('Class',p.cls)}${row('ID card number',p.reg)}${row('Gender',p.sex)}${row('Date of birth',p.dob?new Date(p.dob+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'')}${row('Parent / guardian phone',p.ph)}<p class="mu">Your school ID card details. Show the QR code when marking attendance.</p><div class="pv">${front('pupil',it,'')}${back('pupil',it,'')}</div><div class="row"><button class="pri" onclick="show(-1)">👁 Preview</button><button onclick="pdf(-1,0)">⬇ Save PDF</button><button onclick="pdf(-1,1)">📤 Share</button></div></div>`}
 function main(){
  const kind=D.tab,tabs=`<div class="chips"><button class="${kind=='pupil'?'on':''}" onclick="D.tab='pupil';saveD();render()">🎒 Pupils</button><button class="${kind=='staff'?'on':''}" onclick="D.tab='staff';saveD();render()">🧑‍🏫 Teachers &amp; staff</button></div>`;
  let top='',empty='';
@@ -1037,13 +1048,13 @@ function main(){
   <p class="mu">${np?`${np} of ${CUR.length} pupils have no photo yet — add photos under Pupils in the Results app. `:''}Portrait cards, 54 × 85.6 mm. The QR code is read by the Attendance tab to mark pupils and staff present. A4 sheets print fronts first, then backs: print double-sided and flip on the long edge.</p>`;
  const act=CUR.length?`<div class="row"><button class="pri" onclick="show(-1)">👁 Preview all</button><button onclick="pdf(-1,0)">⬇ All as PDF</button><button onclick="pdf(-1,1)">📤 Share</button></div><div class="row"><button onclick="zip()">🗂 Separate file for each ${kind=='pupil'?'pupil':'person'} (ZIP)</button></div>`:'';
  const list=kind=='pupil'?`<h3 style="margin-top:14px">Each pupil</h3>${CUR.map((it,i)=>`<div class="rw">${imgs()[it.k]?`<img class="av" src="${imgs()[it.k]}" alt="">`:'<span class="av"></span>'}<div class="nm">${esc(it.n)}</div>${btns(i)}</div>`).join('')||'<p class="mu">No pupils in this class.</p>'}`
-  :`<h3 style="margin-top:14px">Each person</h3><p class="mu">Teachers come from Results → Settings → Teachers. Add a photo and details for each card below.</p>${CUR.map((it,i)=>staffRow(it,i)).join('')||'<p class="mu">No teachers added yet.</p>'}
+  :`<h3 style="margin-top:14px">Each person</h3><p class="mu">Teachers come from Results → Teachers. Add a photo and details for each card below.</p>${CUR.map((it,i)=>staffRow(it,i)).join('')||'<p class="mu">No teachers added yet.</p>'}
    <h3 style="margin-top:14px">Add someone not in the teacher list</h3><div class="row"><input id="sn" placeholder="Full name"><input id="sr" placeholder="Position, e.g. Head of School"><button class="pri" onclick="addStaff()">Add</button></div>`;
  return `<div class="card">${tabs}${top}${ctl}${act}${list}</div>`}
 const btns=i=>`<button class="sm" onclick="show(${i})">👁</button><button class="sm" onclick="pdf(${i},0)">⬇</button><button class="sm" onclick="pdf(${i},1)">📤</button>`;
 function staffRow(it,i){const x=xo(it.k),o=it.o;
  return `<div class="card in"><div class="top"><label class="cam">${x.p?`<img src="${x.p}" alt="">`:'📷'}<input type="file" accept="image/*" onchange="stPhoto(${i},this)"></label><div class="nm">${esc(it.n)}<div class="mu">${esc([o.cl&&'Class: '+o.cl,o.s].filter(Boolean).join(' · '))}</div></div>${btns(i)}</div>
- <div class="row"><input placeholder="Position (${o.m?'e.g. Head of School':'Teacher'})" value="${esc(x.r!=null?x.r:'')}" onchange="stSet(${i},'r',this.value)"><input placeholder="Staff no." value="${esc(x.no||'')}" onchange="stSet(${i},'no',this.value)"><input type="tel" placeholder="Phone" value="${esc(x.ph||'')}" onchange="stSet(${i},'ph',this.value)"></div>${o.m?`<button class="sm dn" onclick="rmStaff(${i})">Remove</button>`:''}</div>`}
+ <div class="row"><input placeholder="Position (${o.m?'e.g. Head of School':'Teacher'})" value="${esc(x.r!=null?x.r:'')}" onchange="stSet(${i},'r',this.value)"><input placeholder="ID card number / Staff no." value="${esc(x.no||o.reg||o.card||'')}" onchange="stSet(${i},'no',this.value)"><input type="tel" placeholder="Phone" value="${esc(x.ph||'')}" onchange="stSet(${i},'ph',this.value)"></div>${o.m?`<button class="sm dn" onclick="rmStaff(${i})">Remove</button>`:''}</div>`}
 
 /* ---------- staff editing ---------- */
 function imgPick(i,max,cb,qq){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',qq))};im.src=r.result};r.readAsDataURL(f)}
@@ -1079,7 +1090,7 @@ async function zip(){if(!CUR.length)return toast('Nobody to make cards for');con
 
 /* ---------- keep in step with the Results app ---------- */
 const soft=()=>{const e=document.activeElement;if(!(e&&/INPUT|TEXTAREA|SELECT/.test(e.tagName)&&$('#app').contains(e))&&$('#m').style.display!='block')render()};
-addEventListener('storage',e=>{if(e.key=='res1'||e.key=='res_adm'||e.key==null)soft()});
+addEventListener('storage',e=>{if(e.key=='res1'||e.key=='res_adm'||e.key=='res_session'||e.key==null)soft()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)soft()});
 render();
 </script></body></html>
