@@ -139,7 +139,7 @@ const loadR=()=>{try{R=JSON.parse(localStorage.getItem('res1'))}catch(e){R=null}
 try{A=JSON.parse(localStorage.getItem('att1'))||{}}catch(e){}
 const saveA=()=>{try{localStorage.setItem('att1',JSON.stringify(A))}catch(e){toast('Phone storage is full')}};
 const set=()=>(R&&R.set)||{},imgs=()=>(R&&R.img)||{},day=()=>A[U.date]=A[U.date]||{};
-const STAFF='Teachers & staff';
+const STAFF='Staff';
 function staff(){const a=[];let idc={};try{idc=JSON.parse(localStorage.getItem('idc1'))||{}}catch(e){}const st=idc.st||{};
  (R.tch||[]).forEach(t=>{const n=String(t.n||'').trim();if(!n)return;const lk='t:'+n.toLowerCase(),ex=st[lk]||{},reg=String(t.reg||t.card||'').trim(),no=String(ex.no||'').trim(),o={k:'s:t:'+n.toLowerCase(),n};if(no)o.no=no;else if(reg)o.no=reg;if(reg)o.reg=reg;else if(no)o.reg=no;a.push(o)});
  (idc.x||[]).forEach(x=>{const ex=st['m:'+x.id]||{},no=String(ex.no||'').trim(),o={k:'s:m:'+x.id,n:x.n};if(no){o.no=no;o.reg=no}a.push(o)});

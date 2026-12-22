@@ -2,7 +2,7 @@
 
 School Manager is one web app for a school’s results, billing, ID cards, lesson plans, attendance, and subscription screen. The browser is the client on a computer or a phone.
 
-Open the app at `public/index.html`. After login, the hamburger menu opens Results, Billing, ID Cards, Lessons, Attendance, and Subscription. A school admin also sees Pupils, Teachers, Subjects, Certificates, and Settings.
+Open the app at `public/index.html`. After login, the app opens a Dashboard for that account type (Admin, Staff, or Pupil). The hamburger menu opens Dashboard, Results, Billing, ID Cards, Lessons, Attendance, and Subscription. A school admin also sees Pupils, Staff, Subjects, Certificates, and Settings.
 
 ## Run the app
 
@@ -69,7 +69,7 @@ The billing header can still show the default name “Your School Name” until 
 ID Cards is an admin screen. Cards are portrait, 54 × 85.6 mm, with a front and a back, a round photo, the name, the registration or staff number, and a QR code of that number. Attendance reads that QR code.
 
 - **Pupils:** pick a class. Each pupil card uses the name, class, registration number, sex, date of birth, and photo from the school records.
-- **Teachers & staff:** one card per teacher from the Teachers list, plus anyone added by hand (for example Head of School). Each card can have a photo, position, staff number, and phone.
+- **Staff:** one card per staff member from the Staff list, plus anyone added by hand (for example Head of School). Each card can have a photo, position, staff number, and phone.
 
 Layout can be one card per page, or A4 sheets of nine cards. A4 sheets print fronts first, then backs. Print double-sided and flip on the long edge. Cards can be saved as one PDF, shared, or downloaded as a ZIP with a separate PDF for each person.
 
@@ -77,7 +77,7 @@ Pupil photos, the logo, the stamp, school details, and teacher names come from R
 
 ## Lesson plans
 
-Teachers and the admin can write lesson plans. Pick the class, subject, topic, and time, then use Generate or Write it myself. Every part is editable: objectives, previous knowledge, materials, references, introduction, presentation steps, evaluation questions, summary, and assignment. Each plan also includes a lesson note. Headings in the note start with `## `.
+Staff and the admin can write lesson plans. Pick the class, subject, topic, and time, then use Generate or Write it myself. Every part is editable: objectives, previous knowledge, materials, references, introduction, presentation steps, evaluation questions, summary, and assignment. Each plan also includes a lesson note. Headings in the note start with `## `.
 
 The form follows the NERDC layout used on this screen:
 
@@ -85,7 +85,7 @@ The form follows the NERDC layout used on this screen:
 - Objectives that start with “By the end of the lesson, the students should be able to”
 - A three-column presentation: Teacher’s Activities, Students’ Activities, and Board Summary
 
-Vetting runs Draft → Pending Approval → Approved. The Head Teacher opens a plan, adds a comment, signs, and approves or returns it. An approved plan is locked for the teacher and prints with the stamp.
+Vetting runs Draft → Pending Approval → Approved. The Head Teacher opens a plan, adds a comment, signs, and approves or returns it. An approved plan is locked for the author and prints with the stamp.
 
 A teacher sees their own plans. The admin sees every plan and can filter by class and status. A teacher can save plans only for classes assigned to them.
 
@@ -95,11 +95,11 @@ Lesson AI generation is not connected yet. The Lessons screen posts to `/api/les
 
 ## Attendance
 
-Choose the date and the class. The admin can also choose Teachers & staff. Tap Scan ID cards and point the camera at a card’s QR code. The person is marked present with the time. A second scan shows that the person is already marked. Tap a name to mark or unmark by hand. Download the list as CSV.
+Choose the date and the class. The admin can also choose Staff. Tap Scan ID cards and point the camera at a card’s QR code. The person is marked present with the time. A second scan shows that the person is already marked. Tap a name to mark or unmark by hand. Download the list as CSV.
 
 Scanning uses the phone’s built-in QR reader when the browser provides one. Otherwise the page loads a small scanner library, which needs the network the first time. If the live camera is blocked, use Take photo of a card.
 
-Arrival and pickup records sync to the school server with `att_push` and `att_pull`, so phones that can reach the server see the same records. Changes wait on the phone when it is offline and upload when the network returns. The header shows Synced, waiting, or Offline. Teachers see and change their own classes. The admin sees every class. A parent can open that pupil’s attendance days.
+Arrival and pickup records sync to the school server with `att_push` and `att_pull`, so phones that can reach the server see the same records. Changes wait on the phone when it is offline and upload when the network returns. The header shows Synced, waiting, or Offline. Staff see and change their own classes. The admin sees every class. A parent can open that pupil’s attendance days.
 
 **Arrival.** Each child marked present can be alerted with the phone icon, or with Alert next parent. WhatsApp opens with the message ready, or the phone can send SMS.
 

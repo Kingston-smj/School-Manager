@@ -49,12 +49,16 @@ CREATE TABLE class_subjects (
 CREATE TABLE pupils (
   school_id TEXT NOT NULL,
   id TEXT NOT NULL,
+  first_name TEXT,
+  middle_name TEXT,
+  last_name TEXT,
   name TEXT NOT NULL,
   class_id TEXT REFERENCES classes(id),
   sex TEXT,
   dob TEXT,
   parent_phone TEXT,
   card_no TEXT,
+  email TEXT,
   PRIMARY KEY (school_id, id),
   FOREIGN KEY (school_id) REFERENCES schools(id)
 );
@@ -272,6 +276,13 @@ function surnameOf(name) {
   return parts.length ? normalizePassword(parts[parts.length - 1]) : "";
 }
 
+function splitNameParts(name) {
+  const parts = String(name == null ? "" : name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return { first: parts[0] || "", middle: "", last: "" };
+  if (parts.length === 2) return { first: parts[0], middle: "", last: parts[1] };
+  return { first: parts[0], middle: parts.slice(1, -1).join(" "), last: parts[parts.length - 1] };
+}
+
 function firstText(...values) {
   for (const value of values) {
     if (value == null) continue;
@@ -341,6 +352,11 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
   for (const table of ["pupils", "staff"]) {
     const names = tableColumns(table);
     if (names.length && !names.includes("card_no")) db.exec(`ALTER TABLE ${table} ADD COLUMN card_no TEXT`);
+  }
+  const pupilCols = tableColumns("pupils");
+  if (pupilCols.length && !pupilCols.includes("email")) db.exec("ALTER TABLE pupils ADD COLUMN email TEXT");
+  for (const col of ["first_name", "middle_name", "last_name"]) {
+    if (pupilCols.length && !pupilCols.includes(col)) db.exec(`ALTER TABLE pupils ADD COLUMN ${col} TEXT`);
   }
   const sessionCols = tableColumns("sessions");
   if (sessionCols.length && !sessionCols.includes("last_seen_at")) {
@@ -445,8 +461,8 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
     staffAuthById: db.prepare("SELECT id, name, card_no FROM staff WHERE school_id = ? AND id = ?"),
     pupilCardOther: db.prepare("SELECT id, name FROM pupils WHERE school_id = ? AND lower(trim(card_no)) = lower(?) AND id <> ? LIMIT 1"),
     staffCardOther: db.prepare("SELECT id, name FROM staff WHERE school_id = ? AND lower(trim(card_no)) = lower(?) AND id <> ? LIMIT 1"),
-    insertPupilRow: db.prepare("INSERT INTO pupils (school_id, id, name, class_id, sex, dob, parent_phone, card_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
-    updatePupilRow: db.prepare("UPDATE pupils SET name = ?, class_id = ?, sex = ?, dob = ?, parent_phone = ?, card_no = ? WHERE school_id = ? AND id = ?"),
+    insertPupilRow: db.prepare("INSERT INTO pupils (school_id, id, name, first_name, middle_name, last_name, class_id, sex, dob, parent_phone, card_no, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
+    updatePupilRow: db.prepare("UPDATE pupils SET name = ?, first_name = ?, middle_name = ?, last_name = ?, class_id = ?, sex = ?, dob = ?, parent_phone = ?, card_no = ?, email = ? WHERE school_id = ? AND id = ?"),
     insertStaffRow: db.prepare("INSERT INTO staff (school_id, id, name, phone, position, card_no) VALUES (?, ?, ?, ?, ?, ?)"),
     updateStaffRow: db.prepare("UPDATE staff SET name = ?, phone = ?, position = ?, card_no = ? WHERE school_id = ? AND id = ?"),
     deletePupilScores: db.prepare("DELETE FROM scores WHERE school_id = ? AND pupil_id = ?"),
@@ -800,7 +816,16 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
 
   function adminSavePupil(user, body) {
     if (!user || user.role !== "admin") return { status: 403, body: { error: "Only the admin can save pupils" } };
-    const name = String(body.name == null ? "" : body.name).trim();
+    let name = String(body.name == null ? "" : body.name).trim();
+    let first = firstText(body.first_name, body.first, body.firstName);
+    let middle = firstText(body.middle_name, body.middle, body.middleName);
+    let last = firstText(body.last_name, body.last, body.lastName);
+    if (!first && !middle && !last) {
+      const parts = splitNameParts(name);
+      first = parts.first; middle = parts.middle; last = parts.last;
+    } else if (!name) {
+      name = [first, middle, last].filter(Boolean).join(" ");
+    }
     if (!name) return { status: 400, body: { error: "Pupil name is required" } };
     const cardNo = String(body.card_no == null ? "" : body.card_no).trim();
     if (!cardNo) return { status: 400, body: { error: "Card number is required" } };
@@ -826,13 +851,15 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
       const dob = body.dob !== undefined ? textOrNull(body.dob) : (current ? current.dob : null);
       const phInput = body.ph !== undefined ? body.ph : body.parent_phone;
       const ph = phInput !== undefined ? textOrNull(phInput) : (current ? current.parent_phone : null);
+      const emailInput = body.email !== undefined ? body.email : body.email_address;
+      const email = emailInput !== undefined ? textOrNull(emailInput) : (current ? current.email : null);
       if (current) {
-        stmt.updatePupilRow.run(name, classInfo.id, sex, dob, ph, cardNo, user.schoolId, id);
+        stmt.updatePupilRow.run(name, first, middle, last, classInfo.id, sex, dob, ph, cardNo, email, user.schoolId, id);
       } else {
-        stmt.insertPupilRow.run(user.schoolId, id, name, classInfo.id, sex, dob, ph, cardNo);
+        stmt.insertPupilRow.run(user.schoolId, id, name, first, middle, last, classInfo.id, sex, dob, ph, cardNo, email);
       }
       setPersonCredential(user.schoolId, "pupil", id, name, body, !current);
-      return { status: 200, body: { ok: true, pupil: { id, name, card_no: cardNo, cls: classInfo.name } } };
+      return { status: 200, body: { ok: true, pupil: { id, name, first_name: first, middle_name: middle, last_name: last, card_no: cardNo, cls: classInfo.name } } };
     });
   }
 
@@ -924,18 +951,22 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
     const allowed = user.role === "staff" ? new Set(staffClassNames(user).map((name) => String(name).toLowerCase())) : null;
     let classes = db.prepare("SELECT name FROM classes WHERE school_id = ? ORDER BY name")
       .all(user.schoolId).map((row) => row.name);
-    let pupils = db.prepare(`SELECT p.id, p.name, p.card_no, p.sex, p.dob, p.parent_phone, c.name AS cls
+    let pupils = db.prepare(`SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.card_no, p.sex, p.dob, p.parent_phone, p.email, c.name AS cls
       FROM pupils p
       LEFT JOIN classes c ON c.id = p.class_id AND c.school_id = p.school_id
       WHERE p.school_id = ?
       ORDER BY p.name`).all(user.schoolId).map((row) => ({
       id: row.id,
       name: row.name,
+      first_name: row.first_name || "",
+      middle_name: row.middle_name || "",
+      last_name: row.last_name || "",
       cls: row.cls || "",
       card_no: String(row.card_no == null ? "" : row.card_no).trim(),
       sex: row.sex || "",
       dob: row.dob || "",
       ph: row.parent_phone || "",
+      email: row.email || "",
     }));
     if (allowed) {
       classes = classes.filter((name) => allowed.has(String(name).toLowerCase()));
@@ -1285,14 +1316,18 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
       WHERE cs.school_id = ?
       ORDER BY c.name, s.name`).all(user.schoolId);
     for (const link of links) cls[link.class_name].subjects.push(link.subject_name);
-    const pupils = db.prepare("SELECT id, name, class_id, sex, dob, parent_phone, card_no FROM pupils WHERE school_id = ? ORDER BY name").all(user.schoolId).map((row) => ({
+    const pupils = db.prepare("SELECT id, name, first_name, middle_name, last_name, class_id, sex, dob, parent_phone, card_no, email FROM pupils WHERE school_id = ? ORDER BY name").all(user.schoolId).map((row) => ({
       id: row.id,
       name: row.name,
+      first_name: row.first_name || "",
+      middle_name: row.middle_name || "",
+      last_name: row.last_name || "",
       cls: className.get(row.class_id) || "",
       sex: row.sex || "",
       dob: row.dob || "",
       ph: row.parent_phone || "",
       reg: String(row.card_no == null ? "" : row.card_no).trim(),
+      email: row.email || "",
     }));
     const staffRows = db.prepare("SELECT id, name, card_no FROM staff WHERE school_id = ? ORDER BY name").all(user.schoolId);
     const staffClass = db.prepare(`SELECT sc.staff_id, c.name FROM staff_classes sc JOIN classes c ON c.id = sc.class_id WHERE sc.school_id = ?`).all(user.schoolId);
@@ -1653,7 +1688,7 @@ function importExport(db, dataDir, exportPath, admin) {
   const insertSubject = db.prepare("INSERT INTO subjects (id, school_id, name) VALUES (?, ?, ?)");
   const findSubject = db.prepare("SELECT id FROM subjects WHERE school_id = ? AND lower(name) = lower(?)");
   const insertClassSubject = db.prepare("INSERT OR IGNORE INTO class_subjects (school_id, class_id, subject_id) VALUES (?, ?, ?)");
-  const insertPupil = db.prepare("INSERT INTO pupils (school_id, id, name, class_id, sex, dob, parent_phone, card_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertPupil = db.prepare("INSERT INTO pupils (school_id, id, name, first_name, middle_name, last_name, class_id, sex, dob, parent_phone, card_no, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   const insertStaff = db.prepare("INSERT INTO staff (school_id, id, name, phone, position, card_no) VALUES (?, ?, ?, NULL, NULL, ?)");
   const insertStaffClass = db.prepare("INSERT OR IGNORE INTO staff_classes (school_id, staff_id, class_id) VALUES (?, ?, ?)");
   const insertStaffSubject = db.prepare("INSERT OR IGNORE INTO staff_subjects (school_id, staff_id, subject_id) VALUES (?, ?, ?)");
@@ -1728,7 +1763,11 @@ function importExport(db, dataDir, exportPath, admin) {
 
     for (const pupil of meta.pupils || []) {
       if (!pupil || !pupil.id || !pupil.name) continue;
-      insertPupil.run(schoolId, String(pupil.id), String(pupil.name), classIdOf(pupil.cls), textOrNull(pupil.sex), textOrNull(pupil.dob), textOrNull(pupil.ph), textOrNull(pupil.reg));
+      const parts = splitNameParts(String(pupil.name));
+      const first = firstText(pupil.first_name, pupil.first, parts.first);
+      const middle = firstText(pupil.middle_name, pupil.middle, parts.middle);
+      const last = firstText(pupil.last_name, pupil.last, parts.last);
+      insertPupil.run(schoolId, String(pupil.id), String(pupil.name), first, middle, last, classIdOf(pupil.cls), textOrNull(pupil.sex), textOrNull(pupil.dob), textOrNull(pupil.ph), textOrNull(pupil.reg), textOrNull(pupil.email));
     }
     for (const teacher of meta.tch || []) {
       const staffId = newId();

@@ -22,7 +22,7 @@ body{display:flex;flex-direction:column}
 #side .sec{margin:12px 4px 4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
 #side button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;color:var(--tx);border-radius:10px;padding:11px 10px;font:600 15px inherit;cursor:pointer}
 #side button.on{color:#fff}
-#side button[data-a=results].on,#side button[data-a=pupils].on,#side button[data-a=teachers].on,#side button[data-a=subjects].on,#side button[data-a=cert].on,#side button[data-a=set].on{background:#4f46e5}
+#side button[data-a=home].on,#side button[data-a=results].on,#side button[data-a=pupils].on,#side button[data-a=teachers].on,#side button[data-a=classes].on,#side button[data-a=subjects].on,#side button[data-a=cert].on,#side button[data-a=set].on{background:#4f46e5}
 #side button[data-a=logout]{margin-top:auto;color:#dc2626}
 #side button[data-a=billing].on{background:#0f766e}
 #side button[data-a=idcards].on{background:#b45309}
@@ -77,10 +77,12 @@ body.signed-out #top,body.signed-out #fr,body.signed-out #sub{display:none}
 </div>
 <header id="top">
  <button id="ham" type="button" aria-expanded="false" aria-controls="side"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Menu</button>
- <b id="title">Results</b>
+ <b id="title">Dashboard</b>
 </header>
 <div id="shade" hidden></div>
 <nav id="side" hidden>
+ <p class="sec">Overview</p>
+ <button data-a="home" id="hometab" type="button">🏠 Dashboard</button>
  <p class="sec">Apps</p>
  <button data-a="results" id="resultstab" type="button">🎓 Results</button>
  <button data-a="billing" id="billingtab" type="button">🧾 Billing</button>
@@ -90,7 +92,8 @@ body.signed-out #top,body.signed-out #fr,body.signed-out #sub{display:none}
  <button data-a="pay" id="paytab" type="button" hidden>💳 Subscription</button>
  <p class="sec" id="schoolsec" hidden>School</p>
  <button data-a="pupils" id="pupilstab" type="button" hidden>👥 Pupils</button>
- <button data-a="teachers" id="teacherstab" type="button" hidden>🧑‍🏫 Teachers</button>
+ <button data-a="teachers" id="teacherstab" type="button" hidden>🧑‍🏫 Staff</button>
+ <button data-a="classes" id="classestab" type="button" hidden>🏫 Classes</button>
  <button data-a="subjects" id="subjectstab" type="button" hidden>📚 Subjects</button>
  <button data-a="cert" id="certtab" type="button" hidden>🏅 Certificates</button>
  <button data-a="set" id="settab" type="button" hidden>⚙️ Settings</button>
@@ -108,8 +111,8 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
  if(q)localStorage.setItem('res_sid',q);else localStorage.removeItem('res_sid')}catch(e){}return true}
 (function(){try{var q=new URLSearchParams(location.search).get('s');if(q){setSchool(q);history.replaceState(null,'',location.pathname+location.hash)}}catch(e){}})();
 (function(){
- var apps=['results','billing','idcards','lessons','attendance','pay'],views=['results','billing','idcards','lessons','attendance','pay','pupils','teachers','subjects','cert','set'],K='school_app';
- var names={results:'Results',billing:'Billing',idcards:'ID Cards',lessons:'Lessons',attendance:'Attendance',pay:'Subscription',pupils:'Pupils',teachers:'Teachers',subjects:'Subjects',cert:'Certificates',set:'Settings'};
+ var apps=['home','results','billing','idcards','lessons','attendance','pay'],views=['home','results','billing','idcards','lessons','attendance','pay','pupils','teachers','classes','subjects','cert','set'],K='school_app';
+ var names={home:'Dashboard',results:'Results',billing:'Billing',idcards:'ID Cards',lessons:'Lessons',attendance:'Attendance',pay:'Subscription',pupils:'Pupils',teachers:'Staff',classes:'Classes',subjects:'Subjects',cert:'Certificates',set:'Settings'};
  var side=document.getElementById('side'),shade=document.getElementById('shade'),ham=document.getElementById('ham');
  function menu(open){
   side.hidden=!open;shade.hidden=!open;ham.setAttribute('aria-expanded',open?'true':'false');
@@ -117,15 +120,14 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
  function pick(){
   var r=roleOf(),h=(location.hash||'').slice(1);
   if(views.indexOf(h)>-1&&allowedFor(r,h))return h;
-  try{var s=localStorage.getItem(K);if(views.indexOf(s)>-1&&allowedFor(r,s))return s}catch(e){}
-  return 'results';
+  return 'home';
  }
  function roleOf(){if(localStorage.getItem('res_adm'))return 'admin';var s=sessionData();return s&&s.token?s.role:null}
  function sessionData(){try{return JSON.parse(localStorage.getItem('res_session')||'null')}catch(e){return null}}
  function allowedFor(role,a){
   if(role==='admin')return views.indexOf(a)>-1;
-  if(role==='staff')return ['results','lessons','attendance'].indexOf(a)>-1;
-  if(role==='pupil')return ['results','billing','idcards','attendance'].indexOf(a)>-1;
+  if(role==='staff')return ['home','results','lessons','attendance'].indexOf(a)>-1;
+  if(role==='pupil')return ['home','results','billing','idcards','attendance'].indexOf(a)>-1;
   return false;
  }
  function applyNav(){
@@ -140,7 +142,7 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
   if(lo)lo.hidden=!r;
  }
  var mounted='',mounting=null;
- var pages={results:'/results/',billing:'/billing/index.html',idcards:'/idcards/',lessons:'/lessons/',attendance:'/attendance/',pay:'/pay/'};
+ var pages={home:'/dashboard/',results:'/results/',billing:'/billing/index.html',idcards:'/idcards/',lessons:'/lessons/',attendance:'/attendance/',pay:'/pay/'};
  function absUrl(u,base){
   if(!u||/^(https?:|data:|blob:|mailto:|tel:|#|\/)/i.test(u))return u;
   return base+u;
@@ -240,7 +242,7 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
  function show(a,fromHash){
   var r=roleOf();
   if(!allowedFor(r,a)){a=pick();if(!allowedFor(r,a))return}
-  var map={results:['results',r==='pupil'?'results':'scores'],pupils:['results','pupils'],teachers:['results','teachers'],subjects:['results','setup'],cert:['results','tools'],set:['results','set']};
+  var map={results:['results',r==='pupil'?'results':'scores'],pupils:['results','pupils'],teachers:['results','teachers'],classes:['results','classes'],subjects:['results','subjects'],cert:['results','tools'],set:['results','set']};
   var pair=map[a]||[a,null],app=pair[0],tab=pair[1];
   if(mounted&&mounted!==app){
    try{localStorage.setItem(K,a)}catch(e){}
