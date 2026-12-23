@@ -51,7 +51,7 @@ label{display:block;font-size:13px;color:var(--mu);margin:8px 0}label input,labe
 .sheet.flat{border:0;margin:0}.sheet .cell{display:flex}
 #m .sheet{zoom:var(--z,1)}.pv{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:0 0 20px}
 @media(max-width:400px){.top,.rw{gap:6px}.top button.sm,.rw button.sm{padding:6px 7px}}
-</style><script src="/log.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head><body>
+</style><script src="/log.js"></script><script src="/backnav.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head><body>
 <div id="app"></div><div id="m"></div><div id="t"></div>
 <script>
 var QRC=(function(){var M={};function r(n){return M[n.replace('./','')]}
@@ -1078,9 +1078,11 @@ function dl(b,name){const a=document.createElement('a');a.href=URL.createObjectU
 const pick=i=>i>=0?[CUR[i]].filter(Boolean):CUR,grp=()=>D.tab=='pupil'?D.c:'Staff';
 function show(i){const L=pick(i);if(!L.length)return toast('Nobody to show');
  const h=D.fm=='card'?`<div>${L.map(it=>`<div class="pv">${front(D.tab,it,'')}${back(D.tab,it,'')}</div>`).join('')}</div>`:pages(D.tab,L,0).join('');
- $('#m').innerHTML=`<div class="bar"><button onclick="closeM()">✕ Close</button><button onclick="pdf(${i},1)">📤 Share</button><button class="pri" onclick="pdf(${i},0)">⬇ Save PDF</button></div>${h}`;
- $('#m').style.display='block';$('#m').scrollTop=0;$('#m').style.setProperty('--z',Math.min(1,(document.documentElement.clientWidth-16)/794))}
-const closeM=()=>{$('#m').style.display='none';$('#m').innerHTML=''};
+ const paint=()=>{$('#m').innerHTML=`<div class="bar"><button onclick="closeM()">✕ Close</button><button onclick="pdf(${i},1)">📤 Share</button><button class="pri" onclick="pdf(${i},0)">⬇ Save PDF</button></div>${h}`;
+  $('#m').style.display='block';$('#m').scrollTop=0;$('#m').style.setProperty('--z',Math.min(1,(document.documentElement.clientWidth-16)/794))};
+ const hide=()=>{$('#m').style.display='none';$('#m').innerHTML=''};
+ if(window.SLayer)SLayer.open('idcards-preview',paint,hide,true);else paint()}
+const closeM=()=>{if(window.SLayer&&SLayer.active())return SLayer.close();$('#m').style.display='none';$('#m').innerHTML=''};
 async function pdf(i,share){const L=pick(i);if(!L.length)return toast('Nobody to make cards for');toast('Making PDF…');
  try{const one=L.length==1,ttl=one?'ID card '+L[0].n:'ID cards '+grp(),nm=slug((one?'ID_card_'+L[0].n:'ID_cards_'+grp())+'_'+set().session)+'.pdf',b=await mkPdf(pages(D.tab,L,1),ttl,D.fm=='card');
   if(share){const f=new File([b],nm,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:ttl});else{dl(b,nm);toast('Saved – open it to share')}}else{dl(b,nm);toast('PDF ready')}}

@@ -76,7 +76,7 @@ small,.mu{color:var(--mu);display:block;font-size:13px}
 .lbox input{display:none!important}
 @media print{.doc{box-shadow:none;border-radius:0}}
 #lg{display:none;position:fixed;inset:0;z-index:30;background:var(--bg);align-items:center;justify-content:center;padding:16px}#lg .card{width:100%;max-width:380px}
-</style><script src="/log.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head>
+</style><script src="/log.js"></script><script src="/backnav.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head>
 <body>
 <div id="app"></div><div id="m"></div><div id="t"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -101,8 +101,11 @@ const paid=p=>S.pays.filter(x=>x.pid===p.id&&x.tk===tk()&&!x.v).reduce((a,x)=>a+
 const bal=p=>fee(p)-paid(p);
 const fd=d=>new Date(d+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
 function toast(t){const e=$('#t');e.textContent=t;e.style.opacity=1;setTimeout(()=>e.style.opacity=0,2200)}
-function modal(h,pr,sh){SH=sh||null;$('#m').innerHTML=`<div class="noprint row"><button onclick="closeM()">✕ Close</button>${pr?'<button onclick="window.print()">🖨 Print</button>':''}${sh?'<button class="pri" onclick="shareDoc()">📤 Share '+(String(sh.n).startsWith('Bill')?'invoice':'receipt')+'</button>':''}</div>${h}<div id="sx" class="noprint"></div>`;$('#m').style.display='block';$('#m').scrollTop=0}
-function closeM(){$('#m').style.display='none';$('#m').innerHTML=''}
+function modal(h,pr,sh){SH=sh||null;
+ const paint=()=>{$('#m').innerHTML=`<div class="noprint row"><button onclick="closeM()">✕ Close</button>${pr?'<button onclick="window.print()">🖨 Print</button>':''}${sh?'<button class="pri" onclick="shareDoc()">📤 Share '+(String(sh.n).startsWith('Bill')?'invoice':'receipt')+'</button>':''}</div>${h}<div id="sx" class="noprint"></div>`;$('#m').style.display='block';$('#m').scrollTop=0};
+ const hide=()=>{$('#m').style.display='none';$('#m').innerHTML=''};
+ if(window.SLayer)SLayer.open('billing-modal',paint,hide,true);else paint()}
+function closeM(){if(window.SLayer&&SLayer.active())return SLayer.close();$('#m').style.display='none';$('#m').innerHTML=''}
 function sure(b,f){if(b.dataset.s)return f();b.dataset.s=1;b.dataset.t=b.textContent;b.textContent='Tap again to confirm';setTimeout(()=>{delete b.dataset.s;b.textContent=b.dataset.t},3000)}
 function go(t){S.tab=t;lsave();render()}
 function render(){

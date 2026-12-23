@@ -23,6 +23,14 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--cd);bor
 nav button{flex:1;border:0;background:none;font-size:11px;color:var(--mu);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0}nav button i{font-style:normal;font-size:21px}nav button.on{color:var(--b)}
 .cam{cursor:pointer;font-size:22px;width:42px;height:42px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:var(--bg);border-radius:50%;overflow:hidden}.cam input{display:none}.av{width:42px;height:42px;border-radius:50%;object-fit:cover;background:var(--bg)}
 #m{display:none;position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:9;padding:calc(10px + env(safe-area-inset-top)) 12px 40px}#m .bar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+#logoutdlg{position:fixed;inset:0;z-index:60;background:rgba(10,12,24,.55);display:flex;align-items:center;justify-content:center;padding:24px 16px}
+#logoutdlg .card{width:min(340px,100%);background:var(--cd);border:1px solid var(--bd);border-radius:20px;padding:22px 18px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.28)}
+#logoutdlg .ic{font-size:30px;line-height:1;margin-bottom:8px}
+#logoutdlg h1{margin:0 0 6px;font-size:20px}
+#logoutdlg p{margin:0 0 16px;font-size:13.5px;color:var(--mu);line-height:1.45}
+#logoutdlg .actions{display:flex;gap:8px}
+#logoutdlg button{flex:1;font:700 14px inherit;border:1px solid var(--bd);border-radius:12px;padding:11px 10px;cursor:pointer;background:var(--bg);color:var(--tx)}
+#logoutdlg button.danger{background:#dc2626;border-color:#dc2626;color:#fff}
 #t{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:20px;opacity:0;transition:.25s;z-index:20;pointer-events:none;max-width:90%}#t.on{opacity:1}
 .lg{max-width:380px;margin:12vh auto 0;text-align:center}.lg h2{margin:10px 0 2px}.lg .ic{width:72px;height:72px;border-radius:22px;margin:auto}
 .chips{display:flex;gap:6px;overflow:auto;padding-bottom:4px;margin:6px 0}.chips button{white-space:nowrap;font-size:13px;padding:7px 12px}.chips button.on{background:var(--b);color:#fff;border-color:var(--b)}
@@ -56,7 +64,7 @@ nav button{flex:1;border:0;background:none;font-size:11px;color:var(--mu);displa
 .cr .cn{font:italic 700 46px Georgia,serif;color:var(--b);border-bottom:2px solid #333;padding:0 40px 4px;margin:8px 0}.cr .cx{font-size:19px;max-width:760px;line-height:1.4;margin:10px 0}.cr .cm2{font-size:15px;font-weight:700;margin-bottom:10px}
 .cr .cf{display:flex;justify-content:space-between;width:100%;max-width:760px;margin-top:22px}.cr .cf>div{text-align:center;min-width:200px}.cr .cf b{display:block;border-bottom:1px solid #333;min-height:30px;padding-bottom:2px}.cr .cf img{height:60px;max-width:200px;object-fit:contain;border-bottom:1px solid #333}.cr .cf span{font-size:12px;color:#444}.cr .cs{display:flex;justify-content:center;align-items:center;border-bottom:1px solid #333;min-height:30px}.cr .cf .cs img{border-bottom:0}.cr .cf .cs .sw img.stp{height:86px;max-width:240px}.cr .cf .cs img.sig1{height:50px;max-width:180px}
 @media print{#m .sheet{zoom:.92;border:0;margin:0 auto;page-break-after:always}}
-</style><script src="/log.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head><body><div id="app"></div><nav id="nav"></nav><div id="m"></div><div id="t"></div>
+</style><script src="/log.js"></script><script src="/backnav.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head><body><div id="app"></div><nav id="nav"></nav><div id="m"></div><div id="t"></div>
 <script>
 function cleanSid(v){v=String(v||'').toLowerCase().replace(/[^a-z0-9-]/g,'');return v==='default'?'':v}
 function SID(){return localStorage.getItem('res_sid')||''}
@@ -142,7 +150,22 @@ async function imgSync(c){if(!localStorage.getItem('res_imgq0')){Object.keys(S.i
  const have={};Object.keys(S.img).forEach(id=>have[id]=S.imgT[id]||0);const r=await api('get_imgs',{code:c,have});Object.entries(r.imgs).forEach(([id,o])=>{S.img[id]=o.d;S.imgT[id]=o.t});lsave()}
 function tPhoto(id,i){if(!AC())return toast('Results are read-only for staff');imgPick(i,220,d=>{toast('Saving photo…');api('put_img',{code:AC(),pid:id,img:d}).then(r=>{S.img[id]=d;S.imgT[id]=r.t;lsave();if($('#m').style.display=='block')editP(id);else render();toast('Photo saved')}).catch(e=>toast(e.message))},.8)}
 const lm=t=>{const e=$('#lm');if(e)e.textContent=t};
-function logout(){if(Q.length&&!confirm('Some scores have not been sent yet. Log out anyway?'))return;const tk=TOKEN();if(tk)try{fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'logout',token:tk})})}catch(e){};if((TC()&&!AC())||tk){['res_tch','res_q','res1','res_adm','res_session'].forEach(k=>localStorage.removeItem(k));location.reload();return}localStorage.removeItem('res_adm');TCH=null;render()}
+function logout(){
+ if((window.IN_APP||window.parent!==window)&&window.SMRequestLogout){window.SMRequestLogout();return}
+ var old=document.getElementById('logoutdlg');if(old)old.remove();
+ var pending=Q&&Q.length;
+ var d=document.createElement('div');d.id='logoutdlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-labelledby','logoutttl');
+ d.innerHTML='<div class="card"><div class="ic" aria-hidden="true">🚪</div><h1 id="logoutttl">Log out?</h1><p>'+(pending?'Some scores on this phone have not been sent yet and will be lost if you log out.':'You will need your access details to sign back in.')+'</p><div class="actions"><button type="button" id="logoutcancel">Cancel</button><button type="button" id="logoutyes" class="danger">Log out</button></div></div>';
+ document.body.appendChild(d);
+ function close(){d.remove();document.removeEventListener('keydown',esc)}
+ function esc(ev){if(ev.key==='Escape')close()}
+ document.addEventListener('keydown',esc);
+ d.querySelector('#logoutcancel').addEventListener('click',close);
+ d.querySelector('#logoutyes').addEventListener('click',function(){close();doLogoutNow()});
+ d.addEventListener('click',function(e){if(e.target===d)close()});
+ d.querySelector('#logoutcancel').focus();
+}
+function doLogoutNow(){const tk=TOKEN();if(tk)try{fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'logout',token:tk})})}catch(e){};if((TC()&&!AC())||tk){['res_tch','res_q','res1','res_adm','res_session'].forEach(k=>localStorage.removeItem(k));location.reload();return}localStorage.removeItem('res_adm');TCH=null;render()}
 /* ---------- chrome ---------- */
 const tok=(c,j)=>!TCH||(TCH.s||[]).map(x=>String(x).toLowerCase()).includes(j.toLowerCase())||(TCH.cl||[]).map(x=>String(x).toLowerCase()).includes(String(c).toLowerCase());
 const shade=(h,d)=>'#'+[1,3,5].map(i=>Math.max(0,Math.min(255,parseInt(h.substr(i,2),16)+d)).toString(16).padStart(2,'0')).join('');
@@ -157,8 +180,12 @@ function render(){if(!document.getElementById('app'))return;const r=document.doc
  const nav=pupil?[]:TCH?(hasR?(inShell?(['scores','results'].includes(tab)?shellNav:[]):staffNav):[]):(inShell?(['scores','results'].includes(tab)?shellNav:[]):TABS);
  $('#app').innerHTML=`<header>${S.set.logo?`<img src="${S.set.logo}" alt="">`:''}<div><b>${esc(S.set.school)}</b><small>${esc(S.set.term)} · ${esc(S.set.session)}${TCH?' · '+esc(TCH.n):pupil?' · '+esc(sess.name||''):''}</small></div>${TCH||pupil?'<button onclick="logout()">Exit</button>':''}</header><main>${V[tab]()}${NET()?`<p class="mu" style="text-align:center"><span id="ns">${esc(NS)}</span> <button class="sm" onclick="netSync()">↻ Sync</button></p>`:''}</main>`;
  $('#nav').innerHTML=nav.map(t=>`<button class="${t[0]==tab?'on':''}" onclick="S.tab='${t[0]}';render()"><i>${t[1]}</i>${t[2]}</button>`).join('');$('#nav').style.display=nav.length?'':'none'}
-function modal(h,bar){$('#m').innerHTML=`<div class="bar"><button onclick="closeM()">✕ Close</button>${bar||''}</div>${h}`;$('#m').style.display='block';$('#m').scrollTop=0;$('#m').style.setProperty('--z',Math.min(1,(document.documentElement.clientWidth-16)/794))}
-const closeM=()=>{$('#m').style.display='none';$('#m').innerHTML='';render()};
+function modal(h,bar,key){
+ const paint=()=>{$('#m').innerHTML=`<div class="bar"><button onclick="closeM()">✕ Close</button>${bar||''}</div>${h}`;$('#m').style.display='block';$('#m').scrollTop=0;$('#m').style.setProperty('--z',Math.min(1,(document.documentElement.clientWidth-16)/794))};
+ const hide=()=>{$('#m').style.display='none';$('#m').innerHTML='';render()};
+ if(window.SLayer)SLayer.open(key||'results-modal',paint,hide,true);else paint();
+}
+const closeM=()=>{if(window.SLayer&&SLayer.active())return SLayer.close();$('#m').style.display='none';$('#m').innerHTML='';render()};
 /* ---------- scores ---------- */
 const V={};
 V.scores=()=>{const cs=Object.keys(S.cls).filter(c=>subs(c).some(j=>tok(c,j)));if(!cs.length)return `<div class="card"><h3>${TCH?'Nothing assigned to you yet':'Welcome 👋'}</h3><p class="mu">${TCH?'Ask the admin to check your row under Staff, then tap Sync.':'Start with Classes and Subjects: add a subject, create a class and choose its subjects, then add pupils.'}</p></div>`;
@@ -177,7 +204,7 @@ V.pupils=()=>{const cs=Object.keys(S.cls).filter(c=>!TCH||(TCH.cl||[]).includes(
  const add=TCH||ROLE()!=='admin'?'':`<div class="card"><h3>Add a pupil</h3><div class="row"><input id="pn" placeholder="Full name"><input id="pr" placeholder="ID card number" required><select id="pc">${opts(cs,S.pc||cs[0])}</select><button class="pri" onclick="addP()">Add</button></div></div>`;
  return `${chips}${add}<div class="card"><div class="row"><input placeholder="Search…" value="${esc(S.q||'')}" oninput="S.q=this.value;render()"><select onchange="S.pc=this.value;render()"><option value="">All classes</option>${opts(cs,S.pc)}</select></div>
  ${P.map(p=>`<div class="rw" onclick="${TCH?`viewP('${p.id}')`:`editP('${p.id}')`}" style="cursor:pointer">${S.img[p.id]?`<img class="av" src="${S.img[p.id]}" alt="">`:'<span class="av"></span>'}<div class="nm">${esc(p.name)}<div class="mu">${esc(p.cls)}</div></div><span class="mu">›</span></div>`).join('')||'<p class="mu">No pupils yet.</p>'}</div>`};
-function viewP(id){const p=S.pupils.find(x=>x.id==id);if(!p)return;const c=cmo(id);modal(`<div class="card"><h3>${esc(p.name)}</h3><p class="mu">${esc(p.cls)}${p.reg?' · '+esc(p.reg):''}</p><div class="kv"><span>Gender</span><b>${esc(p.sex||'-')}</b></div><div class="kv"><span>Date of birth</span><b>${p.dob?fd(p.dob):'-'}</b></div><div class="kv"><span>Class teacher’s report</span><b>${esc(c.t||'')}</b></div><p class="mu">Results are read-only for staff.</p></div>`)}
+function viewP(id){const p=S.pupils.find(x=>x.id==id);if(!p)return;const c=cmo(id);modal(`<div class="card"><h3>${esc(p.name)}</h3><p class="mu">${esc(p.cls)}${p.reg?' · '+esc(p.reg):''}</p><div class="kv"><span>Gender</span><b>${esc(p.sex||'-')}</b></div><div class="kv"><span>Date of birth</span><b>${p.dob?fd(p.dob):'-'}</b></div><div class="kv"><span>Class teacher’s report</span><b>${esc(c.t||'')}</b></div><p class="mu">Results are read-only for staff.</p></div>`, '', 'pupil:'+id)}
 function adminSavePupil(p){if(!AC()||!navigator.onLine)return;if(!String(p.reg||'').trim())return;return api('admin_save_pupil',{code:AC(),id:p.id,name:p.name,cls:p.cls,card_no:p.reg||'',sex:p.sex||'',dob:p.dob||'',ph:p.ph||'',reset_password:false}).catch(e=>toast(e.message))}
 function deletePupil(id){if(!AC())return;S.pupils=S.pupils.filter(x=>x.id!=id);delete S.img[id];iq(id);save();if(AC()&&navigator.onLine)api('admin_delete_pupil',{code:AC(),id}).catch(e=>toast(e.message))}
 function addP(){if(TCH||ROLE()!=='admin')return toast('Only an admin can add pupils');const n=$('#pn').value.trim(),c=$('#pc').value,r=($('#pr')&&$('#pr').value||'').trim();if(!n||!c)return toast('Enter a name and class');if(!r)return toast('Enter ID card number');const p={id:uid(),name:n,cls:c,reg:r};S.pupils.push(p);save();adminSavePupil(p);toast('Pupil added');render()}
@@ -188,7 +215,7 @@ function editP(id){const p=S.pupils.find(x=>x.id==id),c=cmo(id),im=S.img[id],rt=
  <label>Date of birth<input type="date" value="${esc(p.dob||'')}" onchange="pf('${id}','dob',this.value)"></label><div class="row"><input placeholder="Weight" value="${esc(p.wt||'')}" onchange="pf('${id}','wt',this.value)"><input placeholder="Height" value="${esc(p.ht||'')}" onchange="pf('${id}','ht',this.value)"></div>${TCH?'':`<label>Parent’s phone<input type="tel" value="${esc(p.ph||'')}" onchange="pf('${id}','ph',this.value)"></label>`}
  <label>${im?'Change photo':'Add photo'}<input type="file" accept="image/*" onchange="${TCH?`tPhoto('${id}',this)`:`imgPick(this,220,d=>{S.img[id]=d;iq('${id}');save();editP('${id}')},.8)`}"></label></div>
  <div class="card"><h3>This term</h3><div class="row"><input type="number" placeholder="Days present" value="${esc(c.pr||'')}" onchange="cf('${id}','pr',this.value)"></div><label>Class teacher’s comment (blank = automatic)<textarea rows="2" onchange="cf('${id}','t',this.value)">${esc(c.t||'')}</textarea></label>${TCH?'':`<label>Head of school’s comment<textarea rows="2" onchange="cf('${id}','h',this.value)">${esc(c.h||'')}</textarea></label>`}</div>
- <div class="card">${rt('Affective traits (5 = Excellent, 1 = Poor)',S.set.skills)}${rt('Psychomotor skills',S.set.psy)}</div>${TCH?'':`<div class="card"><button class="dn" onclick="if(confirm('Delete this pupil?')){deletePupil('${id}');closeM()}">Delete pupil</button></div>`}`)}
+ <div class="card">${rt('Affective traits (5 = Excellent, 1 = Poor)',S.set.skills)}${rt('Psychomotor skills',S.set.psy)}</div>${TCH?'':`<div class="card"><button class="dn" onclick="if(confirm('Delete this pupil?')){deletePupil('${id}');closeM()}">Delete pupil</button></div>`}`, '', 'pupil:'+id)}
 function imgPick(i,max,cb,qq){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');if(qq){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}x.drawImage(im,0,0,c.width,c.height);cb(qq?c.toDataURL('image/jpeg',qq):c.toDataURL('image/png'))};im.src=r.result};r.readAsDataURL(f)}
 /* ---------- classes ---------- */
 /* ---------- classes + subjects ---------- */
@@ -228,7 +255,7 @@ function rcard(p){const s=S.set,st=stat(p),R=ranks(p.cls),me=R.find(x=>x.p.id==p
 <table class="cm">${cr('Class Teacher’s Report',c.t||(st.n?auto(st.avg):''))}${cr('Head of School’s Report',c.h)}</table>
 <div class="sg">${sgH(s)}</div></div>`}
 const fnOf=p=>(p.name+' '+p.cls+' '+S.set.term).replace(/[^\p{L}\p{N}-]+/gu,'_').replace(/^_+|_+$/g,'')+'.pdf';
-function showRc(id){const p=S.pupils.find(x=>x.id==id);modal(rcard(p),`<button onclick="print()">🖨 Print</button><button onclick="sharePdf('${id}')">📤 Share</button><button class="pri" onclick="pdf('${id}')">⬇ Save PDF</button>`)}
+function showRc(id){const p=S.pupils.find(x=>x.id==id);modal(rcard(p),`<button onclick="print()">🖨 Print</button><button onclick="sharePdf('${id}')">📤 Share</button><button class="pri" onclick="pdf('${id}')">⬇ Save PDF</button>`,'rc:'+id)}
 const lib=u=>new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=()=>j(Error('Could not load the PDF tool (check internet)'));document.head.appendChild(s)});
 async function pdfOf(htmls,title){if(!window.html2canvas)await lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');if(!window.jspdf)await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
  const P=new jspdf.jsPDF('p','mm','a4');P.setProperties({title});const box=document.createElement('div');box.className='pdfmode';box.style.cssText='position:fixed;left:-10000px;top:0;width:794px;background:#fff';document.body.appendChild(box);
@@ -258,7 +285,7 @@ function toolSheets(pid){const P0=S.pupils.filter(p=>p.cls==TL.c).slice().sort((
 async function sheetPdf(htmls,title,land,card){if(!window.html2canvas)await lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');if(!window.jspdf)await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
  const W=card?324:land?1123:794,P=card?new jspdf.jsPDF('l','mm',[85.6,54]):new jspdf.jsPDF(land?'l':'p','mm','a4');P.setProperties({title});const box=document.createElement('div');box.style.cssText='position:fixed;left:-10000px;top:0;background:#fff;width:'+W+'px';document.body.appendChild(box);
  try{for(let i=0;i<htmls.length;i++){box.innerHTML=htmls[i];const c=await html2canvas(box.firstChild,{scale:card?4:2,backgroundColor:'#fff',windowWidth:W});if(i)P.addPage();P.addImage(c.toDataURL('image/jpeg',.95),'JPEG',0,0,card?85.6:land?297:210,card?54:land?210:297)}}finally{box.remove()}return P.output('blob')}
-function toolShow(pid){const r=toolSheets(pid);if(!r)return toast('No pupils in this class');const a=pid?`'${pid}'`:'null';modal(r.pv||r.h.join(''),`${r.land||r.card?'':'<button onclick="print()">🖨 Print</button>'}<button onclick="toolPdf(1,${a})">📤 Share</button><button class="pri" onclick="toolPdf(0,${a})">⬇ Save PDF</button>`)}
+function toolShow(pid){const r=toolSheets(pid);if(!r)return toast('No pupils in this class');const a=pid?`'${pid}'`:'null';modal(r.pv||r.h.join(''),`${r.land||r.card?'':'<button onclick="print()">🖨 Print</button>'}<button onclick="toolPdf(1,${a})">📤 Share</button><button class="pri" onclick="toolPdf(0,${a})">⬇ Save PDF</button>`,'tool:'+(pid||'all'))}
 async function toolPdf(sh,pid){const r=toolSheets(pid);if(!r)return toast('No pupils in this class');toast('Making PDF…');try{const nm=(r.n+'_'+S.set.session).replace(/[^\p{L}\p{N}-]+/gu,'_')+'.pdf',b=await sheetPdf(r.h,r.n,r.land,r.card);if(sh){const f=new File([b],nm,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:r.n});else{dl(b,nm);toast('Saved – open it to share')}}else{dl(b,nm);toast('PDF ready')}}catch(e){if(e.name!='AbortError')toast(e.message)}}
 /* ---------- custom school stamp designer ---------- */
 const SF='Georgia,"Times New Roman",serif',mx=document.createElement('canvas').getContext('2d');
@@ -366,7 +393,7 @@ V.set=()=>`<div class="card"><h3>School</h3>${F('school','School name')}${F('tag
  <div class="card"><h3>Activity log</h3><p class="mu">Logins, admin changes, billing, attendance and lesson-plan activity for this school.</p><div class="row"><button class="pri" onclick="showAudit()">View activity log</button><button onclick="SMLog&&SMLog.download&&SMLog.download()">Download device log</button></div></div><div class="card"><h3>Backup &amp; account</h3><div class="row"><button class="pri" onclick="dl(new Blob([JSON.stringify(S)],{type:'application/json'}),'school-results-backup-'+new Date().toISOString().slice(0,10)+'.json')">Download backup</button><label style="margin:0"><span class="mu">Restore from file</span><input type="file" accept=".json" onchange="restore(this)"></label></div><div class="row"><button onclick="netSync()">↻ Sync now</button><button class="dn" onclick="logout()">Log out</button></div></div>`;
 async function showAudit() {
  if (!AC()) return toast('Only the admin can view the activity log');
- modal('<div class="card"><p class="mu">Loading activity…</p></div>');
+ modal('<div class="card"><p class="mu">Loading activity…</p></div>','','audit');
  try {
   const [a, s] = await Promise.all([api('audit_list', { limit: 200 }), api('sessions_list')]);
   const logs = a.logs || [], sessions = s.sessions || [];
@@ -380,8 +407,8 @@ async function showAudit() {
   };
   const rows = logs.map(l => `<div class="rw" style="align-items:flex-start;gap:8px"><div class="nm"><b>${esc(l.action)}</b> <span class="mu">${esc(l.outcome)}</span><div class="mu">${fmt(l.created_at)} · ${esc(label(l.role))}${l.actor_name ? ' · ' + esc(l.actor_name) : ''}${l.actor_id ? ' · ' + esc(l.actor_id) : ''}${l.ip ? ' · ' + esc(l.ip) : ''}</div>${detail(l.detail) ? `<div class="mu">${esc(detail(l.detail))}</div>` : ''}${l.detail && l.detail.error ? `<div class="mu dn">${esc(l.detail.error)}</div>` : ''}</div></div>`).join('') || '<p class="mu">No activity recorded yet.</p>';
   const active = sessions.map(x => `<div class="rw"><div class="nm">${esc(x.name || x.subject_id || '')}<div class="mu">${esc(label(x.role))}${x.subject_id ? ' · ' + esc(x.subject_id) : ''} · last seen ${fmt(x.last_seen_at)}</div></div><span class="mu">${esc(x.id)}</span></div>`).join('') || '<p class="mu">No active sessions.</p>';
-  modal(`<div class="card"><h3>Activity log</h3><p class="mu">${esc(String(a.total || logs.length))} recorded events for this school, newest first.</p></div><div class="card"><h3>Active sessions</h3>${active}</div><div class="card"><h3>Recent events</h3>${rows}</div>`, `<button class="pri" onclick="showAudit()">↻ Refresh</button>`);
- } catch (e) { modal(`<div class="card"><p class="dn">${esc(e.message)}</p></div>`); }
+  modal(`<div class="card"><h3>Activity log</h3><p class="mu">${esc(String(a.total || logs.length))} recorded events for this school, newest first.</p></div><div class="card"><h3>Active sessions</h3>${active}</div><div class="card"><h3>Recent events</h3>${rows}</div>`, `<button class="pri" onclick="showAudit()">↻ Refresh</button>`, 'audit');
+ } catch (e) { modal(`<div class="card"><p class="dn">${esc(e.message)}</p></div>`, '', 'audit'); }
 }
 window.showAudit = showAudit;
 function tchk(t){const sl=L(t.s).map(x=>x.toLowerCase()),cl=L(t.cl).map(x=>x.toLowerCase());let n=0;Object.entries(S.cls).forEach(([c,v])=>v.subjects.forEach(j=>{if(sl.includes(j.toLowerCase())||cl.includes(c.toLowerCase()))n++}));return !String(t.reg||'').trim()?'⚠ Add ID card number':n?'✓ '+n+' class-subject'+(n>1?'s':''):'⚠ Matches nothing — check spelling'}

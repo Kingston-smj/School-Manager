@@ -19,19 +19,46 @@ body{display:flex;flex-direction:column}
 #title{font-size:16px}
 #shade{position:fixed;inset:0;background:rgba(10,12,24,.45);z-index:20}
 #shade[hidden]{display:none}
-#side{position:fixed;top:0;left:0;bottom:0;width:min(280px,86vw);background:var(--bar);color:var(--tx);z-index:21;padding:calc(14px + env(safe-area-inset-top,0px)) 12px 16px;overflow:auto;box-shadow:8px 0 28px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:4px}
+#side{position:fixed;top:0;left:0;bottom:0;width:min(280px,86vw);background:var(--bar);color:var(--tx);z-index:21;padding:calc(14px + env(safe-area-inset-top,0px)) 12px 16px;overflow:hidden;box-shadow:8px 0 28px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:0}
 #side[hidden]{display:none}
+#sidenav{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px}
+#sidefoot{flex:0 0 auto;margin-top:10px;padding-top:10px;border-top:1px solid var(--bd);display:flex;flex-direction:column;gap:10px}
 #side .sec{margin:12px 4px 4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
-#side button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;color:var(--tx);border-radius:10px;padding:11px 10px;font:600 15px inherit;cursor:pointer}
+#sidenav button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;color:var(--tx);border-radius:10px;padding:11px 10px;font:600 15px inherit;cursor:pointer}
 #side button.on{color:#fff}
 #side button[data-a=home].on,#side button[data-a=results].on,#side button[data-a=pupils].on,#side button[data-a=teachers].on,#side button[data-a=classes].on,#side button[data-a=subjects].on,#side button[data-a=cert].on,#side button[data-a=set].on{background:#4f46e5}
-#side button[data-a=logout]{margin-top:auto;color:#dc2626}
 #side button[data-a=billing].on{background:#0f766e}
 #side button[data-a=idcards].on{background:#b45309}
 #side button[data-a=lessons].on{background:#15803D}
 #side button[data-a=attendance].on{background:#047857}
 #side button[data-a=pay].on{background:#4f46e5}
 #side button[hidden]{display:none}
+.theme-row{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0 2px}
+.theme-row>span{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
+#side .theme-toggle{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:auto;border:0;background:transparent;color:var(--tx);padding:2px 0;font:600 13px inherit;cursor:pointer}
+.theme-track{position:relative;flex:0 0 auto;width:72px;height:32px;border-radius:999px;background:var(--bd);border:0;display:block;transition:background .18s ease}
+.theme-track svg{position:absolute;z-index:2;top:50%;width:14px;height:14px;transform:translateY(-50%);stroke:var(--mu);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;transition:stroke .18s ease}
+.theme-track .sun{left:7px}
+.theme-track .moon{right:7px}
+.theme-track .knob{position:absolute;z-index:1;top:2px;left:2px;width:28px;height:28px;border-radius:999px;background:var(--bar);box-shadow:0 1px 3px rgba(0,0,0,.16);transition:transform .2s ease,background .18s ease}
+#side .theme-toggle[aria-checked=true] .theme-track{background:#232b4a}
+:root[data-theme=dark] #side .theme-toggle[aria-checked=true] .theme-track{background:#202643}
+:root[data-theme=light] #side .theme-toggle[aria-checked=true] .theme-track{background:#191d2e}
+#side .theme-toggle[aria-checked=true] .theme-track .knob{transform:translateX(40px);background:#30395e}
+#side .theme-toggle .theme-track .sun{stroke:var(--tx)}
+#side .theme-toggle[aria-checked=true] .theme-track .sun{stroke:#8e98bd}
+#side .theme-toggle[aria-checked=true] .theme-track .moon{stroke:#fff}
+#side .logout-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:1px solid rgba(220,38,38,.22);background:rgba(220,38,38,.08);color:#b42318;border-radius:10px;padding:10px;font-size:14px;font-weight:700;cursor:pointer}
+:root[data-theme=dark] #side .logout-btn{color:#f87171;border-color:rgba(248,113,113,.28);background:rgba(248,113,113,.08)}
+#logoutdlg{position:fixed;inset:0;z-index:60;background:rgba(10,12,24,.55);display:flex;align-items:center;justify-content:center;padding:24px 16px}
+#logoutdlg[hidden]{display:none}
+#logoutdlg .card{width:min(340px,100%);background:var(--bar);border:1px solid var(--bd);border-radius:20px;padding:22px 18px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.28)}
+#logoutdlg .ic{font-size:30px;line-height:1;margin-bottom:8px}
+#logoutdlg h1{margin:0 0 6px;font-size:20px}
+#logoutdlg p{margin:0 0 16px;font-size:13.5px;color:var(--mu);line-height:1.45}
+#logoutdlg .actions{display:flex;gap:8px}
+#logoutdlg button{flex:1;font:700 14px inherit;border:1px solid var(--bd);border-radius:12px;padding:11px 10px;cursor:pointer;background:var(--bg);color:var(--tx)}
+#logoutdlg button.danger{background:#dc2626;border-color:#dc2626;color:#fff}
 #fr{flex:1 1 auto;position:relative;min-height:0;overflow:auto}
 #stage{min-height:100%}
 @media print{#top,#side,#shade,#sub{display:none!important}}
@@ -77,29 +104,53 @@ body.signed-out #top,body.signed-out #fr,body.signed-out #sub{display:none}
   <button id="holdout" type="button">Log out</button>
  </div>
 </div>
+<div id="logoutdlg" hidden role="dialog" aria-modal="true" aria-labelledby="logoutttl">
+ <div class="card">
+  <div class="ic" aria-hidden="true">🚪</div>
+  <h1 id="logoutttl">Log out?</h1>
+  <p id="logoutmsg">You will need your access details to sign back in.</p>
+  <div class="actions">
+   <button type="button" id="logoutcancel">Cancel</button>
+   <button type="button" id="logoutyes" class="danger">Log out</button>
+  </div>
+ </div>
+</div>
 <header id="top">
  <button id="ham" type="button" aria-expanded="false" aria-controls="side"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Menu</button>
  <b id="title">Dashboard</b>
 </header>
 <div id="shade" hidden></div>
-<nav id="side" hidden>
- <p class="sec">Overview</p>
- <button data-a="home" id="hometab" type="button">🏠 Dashboard</button>
- <p class="sec">Apps</p>
- <button data-a="results" id="resultstab" type="button">🎓 Results</button>
- <button data-a="billing" id="billingtab" type="button">🧾 Billing</button>
- <button data-a="idcards" id="idcardstab" type="button">🪪 ID Cards</button>
- <button data-a="lessons" id="lessonstab" type="button">📘 Lessons</button>
- <button data-a="attendance" id="attendancetab" type="button">✅ Attendance</button>
- <button data-a="pay" id="paytab" type="button" hidden>💳 Subscription</button>
- <p class="sec" id="schoolsec" hidden>School</p>
- <button data-a="pupils" id="pupilstab" type="button" hidden>👥 Pupils</button>
- <button data-a="teachers" id="teacherstab" type="button" hidden>🧑‍🏫 Staff</button>
- <button data-a="classes" id="classestab" type="button" hidden>🏫 Classes</button>
- <button data-a="subjects" id="subjectstab" type="button" hidden>📚 Subjects</button>
- <button data-a="cert" id="certtab" type="button" hidden>🏅 Certificates</button>
- <button data-a="set" id="settab" type="button" hidden>⚙️ Settings</button>
- <button data-a="logout" id="logoutbtn" type="button" hidden>🚪 Log out</button>
+<nav id="side" hidden aria-label="Main menu">
+ <div id="sidenav">
+  <p class="sec">Overview</p>
+  <button data-a="home" id="hometab" type="button">🏠 Dashboard</button>
+  <p class="sec">Apps</p>
+  <button data-a="results" id="resultstab" type="button">🎓 Results</button>
+  <button data-a="billing" id="billingtab" type="button">🧾 Billing</button>
+  <button data-a="idcards" id="idcardstab" type="button">🪪 ID Cards</button>
+  <button data-a="lessons" id="lessonstab" type="button">📘 Lessons</button>
+  <button data-a="attendance" id="attendancetab" type="button">✅ Attendance</button>
+  <button data-a="pay" id="paytab" type="button" hidden>💳 Subscription</button>
+  <p class="sec" id="schoolsec" hidden>School</p>
+  <button data-a="pupils" id="pupilstab" type="button" hidden>👥 Pupils</button>
+  <button data-a="teachers" id="teacherstab" type="button" hidden>🧑‍🏫 Staff</button>
+  <button data-a="classes" id="classestab" type="button" hidden>🏫 Classes</button>
+  <button data-a="subjects" id="subjectstab" type="button" hidden>📚 Subjects</button>
+  <button data-a="cert" id="certtab" type="button" hidden>🏅 Certificates</button>
+  <button data-a="set" id="settab" type="button" hidden>⚙️ Settings</button>
+ </div>
+ <div id="sidefoot">
+  <div class="theme-row">
+   <button type="button" id="themetoggle" class="theme-toggle" role="switch" aria-checked="false" aria-label="Dark mode">
+    <span class="theme-track" aria-hidden="true">
+     <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+     <svg class="moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+     <span class="knob"></span>
+    </span>
+   </button>
+  </div>
+  <button data-a="logout" id="logoutbtn" class="logout-btn" type="button" hidden>🚪 Log out</button>
+ </div>
 </nav>
 <div id="sub" hidden></div>
 <div id="fr"><div id="stage"></div></div>
@@ -119,6 +170,21 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
  function menu(open){
   side.hidden=!open;shade.hidden=!open;ham.setAttribute('aria-expanded',open?'true':'false');
  }
+ var THEME_KEY='sm_theme';
+ function storedTheme(){try{var t=localStorage.getItem(THEME_KEY);return t==='light'||t==='dark'?t:'auto'}catch(e){return 'auto'}}
+ function systemDark(){try{return !!(window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches)}catch(e){return false}}
+ function applyTheme(choice){
+  var eff=choice==='dark'||(choice==='auto'&&systemDark())?'dark':'light';
+  document.documentElement.setAttribute('data-theme',eff);
+  var stage=document.getElementById('stage');if(stage)stage.setAttribute('data-theme',eff);
+  var tg=document.getElementById('themetoggle');
+  if(tg)tg.setAttribute('aria-checked',eff==='dark'?'true':'false');
+ }
+ function setTheme(choice){try{localStorage.setItem(THEME_KEY,choice)}catch(e){}applyTheme(choice)}
+ function toggleTheme(){var cur=document.documentElement.getAttribute('data-theme')==='dark';setTheme(cur?'light':'dark')}
+ applyTheme(storedTheme());
+ try{var themeMq=matchMedia('(prefers-color-scheme:dark)');var onThemeMq=function(){if(storedTheme()==='auto')applyTheme('auto')};if(themeMq.addEventListener)themeMq.addEventListener('change',onThemeMq);else if(themeMq.addListener)themeMq.addListener(onThemeMq)}catch(e){}
+ addEventListener('storage',function(e){if(e.key===THEME_KEY)applyTheme(storedTheme())});
  function pick(){
   var r=roleOf(),h=(location.hash||'').slice(1);
   if(views.indexOf(h)>-1&&allowedFor(r,h))return h;
@@ -259,18 +325,23 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
   document.getElementById('title').textContent=names[a]||'School';
   document.querySelector('meta[name=theme-color]').content=a==='pay'||a==='lessons'?'#15803D':a==='billing'?'#0f766e':a==='idcards'?'#b45309':a==='attendance'?'#047857':'#4f46e5';
   try{localStorage.setItem(K,a)}catch(e){}
-  if(!fromHash&&location.hash.slice(1)!==a)history.replaceState(null,'','#'+a);
+  if(!fromHash&&location.hash.slice(1)!==a){
+   if(mounted)history.pushState(null,'','#'+a);
+   else history.replaceState(null,'','#'+a);
+  }
   menu(false);
   mount(app).then(function(){if(tab)openResults(tab)}).catch(function(err){document.getElementById('stage').textContent=(err&&err.message)||'Could not open this screen'});
  }
  ham.addEventListener('click',function(){menu(side.hidden)});
  shade.addEventListener('click',function(){menu(false)});
  side.addEventListener('click',function(e){
+  var tg=e.target.closest('#themetoggle');
+  if(tg){toggleTheme();return}
   var b=e.target.closest('button');if(!b||!b.dataset.a)return;
-  if(b.dataset.a==='logout'){doLogout();return}
+  if(b.dataset.a==='logout'){openLogout();return}
   show(b.dataset.a);
  });
- addEventListener('keydown',function(e){if(e.key==='Escape')menu(false)});
+ addEventListener('keydown',function(e){if(e.key==='Escape'){if(!logoutDlg.hidden)closeLogout();else menu(false)}});
  addEventListener('hashchange',function(){var h=location.hash.slice(1);if(views.indexOf(h)>-1&&authed())show(h,true)});
  function authed(){return !!roleOf()}
  function paint(){
@@ -281,6 +352,18 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
   applyNav();
   if(ok)show(pick());
  }
+ var logoutDlg=document.getElementById('logoutdlg'),logoutMsg=document.getElementById('logoutmsg');
+ function openLogout(){
+  var q=0;try{q=(JSON.parse(localStorage.getItem('res_q')||'[]')).length}catch(e){}
+  logoutMsg.textContent=q?'Some scores on this phone have not been sent yet and will be lost if you log out.':'You will need your access details to sign back in.';
+  menu(false);logoutDlg.hidden=false;
+  var c=document.getElementById('logoutcancel');if(c)c.focus();
+ }
+ function closeLogout(){logoutDlg.hidden=true}
+ document.getElementById('logoutcancel').addEventListener('click',closeLogout);
+ document.getElementById('logoutyes').addEventListener('click',function(){closeLogout();doLogout()});
+ logoutDlg.addEventListener('click',function(e){if(e.target===logoutDlg)closeLogout()});
+ window.SMRequestLogout=openLogout;
  function doLogout(){
   var s=sessionData();
   if(s&&s.token)try{fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'logout',token:s.token})})}catch(e){}
@@ -329,7 +412,7 @@ function setSchool(q){q=cleanSid(q);if(q===SID())return true;try{var n=JSON.pars
  }
  document.querySelectorAll('#gateform input[name=role]').forEach(function(el){el.addEventListener('change',showRole)});
  document.getElementById('glc').value=sessionStorage.getItem('res_pc')||'';
- document.getElementById('holdout').addEventListener('click',function(){sessionStorage.removeItem('res_gate');location.reload()});
+ document.getElementById('holdout').addEventListener('click',openLogout);
  function openAdmin(c,token){
   var msg=document.getElementById('glm');
   document.body.classList.remove('signed-out');

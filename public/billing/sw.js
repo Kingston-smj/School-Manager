@@ -1,5 +1,5 @@
-const V='school-billing-v5';
-const SHELL=['./','index.html','../log.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png',
+const V='school-billing-v6';
+const SHELL=['./','index.html','../log.js','../backnav.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png',
 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',

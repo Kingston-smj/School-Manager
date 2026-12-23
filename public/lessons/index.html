@@ -68,7 +68,7 @@ h4.grp{margin:12px 0 2px;color:var(--b);font-size:14px}h4.grp span{background:va
 .stm .rd{border:2px solid #15803D;color:#15803D;border-radius:8px;padding:4px 10px;transform:rotate(-5deg);font:800 11px/1.3 system-ui,sans-serif;text-align:center;letter-spacing:.5px}
 canvas#sg{width:100%;height:120px;background:#fff;border:1px dashed var(--bd);border-radius:12px;touch-action:none}
 .xm{position:relative;flex:0 0 auto}.xm .mn{display:none;position:absolute;right:0;top:calc(100% + 6px);background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:8px;min-width:260px;z-index:40;box-shadow:0 10px 30px rgba(0,0,0,.2);flex-direction:column;gap:6px}.xm .mn.on{display:flex}.xm .mn p{margin:2px 4px}
-</style><script src="/log.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head><body>
+</style><script src="/log.js"></script><script src="/backnav.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head><body>
 <div id="app"></div><div id="m"></div><div id="t"></div><div id="sy" class="sy loc">Saved locally</div>
 <script>
 function cleanSid(v){v=String(v||'').toLowerCase().replace(/[^a-z0-9-]/g,'');return v==='default'?'':v}
@@ -198,7 +198,7 @@ function listView(){const adm=AC(),F=V.fl;let L=P.plans.slice();const cs=[...new
  const row=p=>`<div class="rw"><div class="nm">${esc(p.topic||'Untitled')}<div class="mu">${esc([p.subject,p.term,wk(p.week)?'Week '+wk(p.week):'',adm&&p.owner?p.owner:'',p.date?fd(p.date):''].filter(Boolean).join(' · '))}</div></div>${stb(p)}<button class="sm" onclick="openP('${p.id}')">Open</button><button class="sm dn" onclick="delP('${p.id}')">✕</button></div>`;
  const flt=`<div class="row">${cs.length>1?`<select onchange="V.fl.cls=this.value;render()"><option value="">All classes</option>${cs.map(c=>`<option${c==F.cls?' selected':''}>${esc(c)}</option>`).join('')}</select>`:''}${adm?`<select onchange="V.fl.st=this.value;render()"><option value="">All statuses</option>${Object.keys(ST).map(k=>`<option value="${k}"${k==F.st?' selected':''}>${ST[k]}</option>`).join('')}</select>`:''}</div>`;
  return `<div class="card"><h3>${adm?'All lesson plans':'My lesson plans'}</h3>${adm&&np?`<div class="alert"><span>⏳ ${np} plan${np>1?'s':''} waiting for your approval</span><button class="sm" onclick="V.fl.st='pending';render()">Show</button></div>`:''}${P.plans.length&&(cs.length>1||adm)?flt:''}${L.length?Object.keys(g).map(c=>`<h4 class="grp">${esc(c)} <span>${g[c].length}</span></h4>`+g[c].map(row).join('')).join(''):`<p class="mu">${P.plans.length?'No plans match this filter.':'No plans yet. Plans you create are saved on this phone and sync when you have network.'}</p>`}</div>`}
-function startPlan(f,body,note){const id=uid()+uid(),t=Date.now(),p={id,at:t,up:t,cls:(f.cls||'').trim(),subject:(f.subject||'').trim(),topic:(f.topic||'').trim(),term:f.term||defTerm(),week:f.week||'',date:f.date||new Date().toISOString().slice(0,10),dur:Number(f.dur)||40,pupils:'',teacher:who()||'Head Teacher',status:'draft',comments:[],f:body,note:note||''};P.plans.push(p);saveP(p);V.id=id;V.view='edit';render();scrollTo(0,0)}
+function startPlan(f,body,note){const id=uid()+uid(),t=Date.now(),p={id,at:t,up:t,cls:(f.cls||'').trim(),subject:(f.subject||'').trim(),topic:(f.topic||'').trim(),term:f.term||defTerm(),week:f.week||'',date:f.date||new Date().toISOString().slice(0,10),dur:Number(f.dur)||40,pupils:'',teacher:who()||'Head Teacher',status:'draft',comments:[],f:body,note:note||''};P.plans.push(p);saveP(p);openP(id)}
 const need=f=>!(f.topic||'').trim()?'Enter a topic first':!f.cls?'Choose the class':!(f.subject||'').trim()?'Enter the subject':'';
 function mine(){const m=need(V.form);if(m)return toast(m);startPlan(V.form,blank())}
 async function gen(into){const tg=into?cur():null,f=tg||V.form,m=need(f);if(m)return toast(m);
@@ -219,8 +219,9 @@ async function gen(into){const tg=into?cur():null,f=tg||V.form,m=need(f);if(m)re
  clearInterval(tick);V.busy=0;
  if(!pl){pl=tpl;note=note+' — a template was used. Edit it to fit your topic.'}else if(note){pl.note=tpl.note;note+=' — an empty note outline was added.'}
  if(tg){tg.f=pl;tg.note=note;saveP(tg);render()}else startPlan(f,pl,note);if(note)toast(note)}
-const openP=id=>{V.id=id;V.view='edit';V.rc='';render();scrollTo(0,0)};
-const home=()=>{V.view='home';V.id=null;render()};
+const openP=id=>{const show=()=>{const same=V.view==='edit'&&V.id==id&&cur();V.id=id;V.view='edit';if(same)return;V.rc='';render();scrollTo(0,0)};
+ if(window.SLayer)SLayer.open('lesson:'+id,show,()=>{V.view='home';V.id=null;render()});else show()};
+const home=()=>{if(window.SLayer&&SLayer.active())return SLayer.close();V.view='home';V.id=null;render()};
 async function delP(id){const p=P.plans.find(x=>x.id==id);if(!p)return;if(!AC()&&st(p)=='approved')return toast('Approved plans are locked');if(!confirm('Delete the plan "'+(p.topic||'Untitled')+'"?'))return;
  if(p.srv){if(!navigator.onLine)return toast('Connect to the internet to delete a synced plan');try{await api('lp_del',{own:p.own,id})}catch(e){return toast(e.message)}}
  P.plans=P.plans.filter(x=>x.id!=id);saveLocal();render()}
@@ -299,9 +300,12 @@ function pages(p,flat){const st=`--c:${col()}`,MAXH=1123-88-4,box=document.creat
  const B=blocks(p),hs=B.map(h=>{box.innerHTML=`<div style="display:flow-root">${h}</div>`;return box.firstElementChild.getBoundingClientRect().height});box.remove();
  const out=[];let g=[],h=0;B.forEach((b,i)=>{if(g.length&&h+hs[i]>MAXH){out.push(g);g=[];h=0}g.push(b);h+=hs[i]});if(g.length)out.push(g);
  return out.map(g=>`<div class="lpg${flat?' flat':''}" style="${st}">${g.join('')}</div>`)}
-function showDoc(){const p=cur();$('#m').innerHTML=`<div class="bar"><button onclick="closeM()">✕ Close</button>${exportBtn()}</div>${pages(p,0).join('')}`;
- $('#m').style.display='block';$('#m').scrollTop=0;$('#m').style.setProperty('--z',Math.min(1,(document.documentElement.clientWidth-16)/794))}
-const closeM=()=>{$('#m').style.display='none';$('#m').innerHTML=''};
+function showDoc(){const p=cur();if(!p)return;
+ const paint=()=>{$('#m').innerHTML=`<div class="bar"><button onclick="closeM()">✕ Close</button>${exportBtn()}</div>${pages(p,0).join('')}`;
+  $('#m').style.display='block';$('#m').scrollTop=0;$('#m').style.setProperty('--z',Math.min(1,(document.documentElement.clientWidth-16)/794))};
+ const hide=()=>{$('#m').style.display='none';$('#m').innerHTML=''};
+ if(window.SLayer)SLayer.open('doc:'+p.id,paint,hide);else paint()}
+const closeM=()=>{if(window.SLayer&&SLayer.active())return SLayer.close();$('#m').style.display='none';$('#m').innerHTML=''};
 const lib=u=>new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=()=>j(Error('Could not load the PDF tool (check internet)'));document.head.appendChild(s)});
 function dlf(b,name){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 async function docPdf(share){const p=cur();if(!p)return;toast('Making PDF…');
