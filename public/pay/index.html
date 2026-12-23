@@ -1,7 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#15803D"><title>Subscription</title>
 <style>
 :root{--bg:#f3f8f4;--cd:#fff;--tx:#14231a;--mu:#5b6f61;--bd:#dbe8de;--b:#15803D;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1a14;--cd:#17261d;--tx:#ecf5ee;--mu:#9bb3a2;--bd:#26382d}}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1a14;--cd:#17261d;--tx:#ecf5ee;--mu:#9bb3a2;--bd:#26382d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1a14;--cd:#17261d;--tx:#ecf5ee;--mu:#9bb3a2;--bd:#26382d;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;padding:calc(16px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom))}
 main{max-width:480px;margin:0 auto}h2{margin:0 0 4px}.card{background:var(--cd);border:1px solid var(--bd);border-radius:16px;padding:16px;margin-bottom:12px}
 input{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);margin:4px 0 8px}
@@ -10,7 +12,7 @@ button{width:100%;font-size:16px;min-height:48px;border-radius:12px;border:1px s
 .er{color:#dc2626;margin:8px 0}.ok{background:#dcfce7;color:#14532d;border-radius:12px;padding:12px;margin-bottom:12px;font-weight:600}
 .bk{background:var(--bg);border-radius:12px;padding:8px 12px;margin:8px 0}.bk>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}.bk b{word-break:break-all}.cp{width:auto;min-height:34px;padding:0 12px;font-size:13px}.wt{background:#fef3c7;color:#92400e;border-radius:12px;padding:12px;margin-bottom:12px;font-weight:600}
 .pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px}.g{background:#dcfce7;color:#166534}.r{background:#fee2e2;color:#991b1b}.y{background:#fef3c7;color:#92400e}
-</style></head><body><main><div id="app"></div></main>
+</style><script src="/log.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head><body><main><div id="app"></div></main>
 <script>
 function cleanSid(v){v=String(v||'').toLowerCase().replace(/[^a-z0-9-]/g,'');return v==='default'?'':v}
 function SID(){return localStorage.getItem('res_sid')||''}

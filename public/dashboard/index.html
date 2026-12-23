@@ -13,8 +13,10 @@
  color-scheme:light dark;
 }
 @media(prefers-color-scheme:dark){
- :root{--d-bg:#0d1020;--d-card:#171b2f;--d-tx:#eef0fa;--d-mu:#9aa1bd;--d-bd:#282e4d;--d-ring:#2a3152;--d-soft:#12162a;--d-sh:0 12px 34px rgba(0,0,0,.28)}
+ :root:not([data-theme=light]){--d-bg:#0d1020;--d-card:#171b2f;--d-tx:#eef0fa;--d-mu:#9aa1bd;--d-bd:#282e4d;--d-ring:#2a3152;--d-soft:#12162a;--d-sh:0 12px 34px rgba(0,0,0,.28);color-scheme:dark}
 }
+:root[data-theme=dark]{--d-bg:#0d1020;--d-card:#171b2f;--d-tx:#eef0fa;--d-mu:#9aa1bd;--d-bd:#282e4d;--d-ring:#2a3152;--d-soft:#12162a;--d-sh:0 12px 34px rgba(0,0,0,.28);color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 #dash{min-height:100%;padding:18px 16px calc(34px + env(safe-area-inset-bottom));font-size:15px;line-height:1.45;background:radial-gradient(1000px 420px at 85% -120px,rgba(99,102,241,.13),transparent 60%),var(--d-bg);color:var(--d-tx)}
 #dash.role-staff{--d-ac:#15803d;--d-ac2:#059669}
@@ -153,9 +155,12 @@
 #dash .grade.gD{background:rgba(234,88,12,.14);color:#c2410c}
 #dash .grade.gE,#dash .grade.gF{background:rgba(220,38,38,.12);color:#dc2626}
 @media(prefers-color-scheme:dark){
- #dash .grade.gA{color:#4ade80}#dash .grade.gB{color:#2dd4bf}#dash .grade.gC{color:#fbbf24}
- #dash .grade.gD{color:#fb923c}#dash .grade.gE,#dash .grade.gF{color:#f87171}
+ :root:not([data-theme=light]) #dash .grade.gA{color:#4ade80}:root:not([data-theme=light]) #dash .grade.gB{color:#2dd4bf}:root:not([data-theme=light]) #dash .grade.gC{color:#fbbf24}
+ :root:not([data-theme=light]) #dash .grade.gD{color:#fb923c}:root:not([data-theme=light]) #dash .grade.gE,:root:not([data-theme=light]) #dash .grade.gF{color:#f87171}
 }
+ :root[data-theme=dark] #dash .grade.gA{color:#4ade80}:root[data-theme=dark] #dash .grade.gB{color:#2dd4bf}:root[data-theme=dark] #dash .grade.gC{color:#fbbf24}
+ :root[data-theme=dark] #dash .grade.gD{color:#fb923c}:root[data-theme=dark] #dash .grade.gE,:root[data-theme=dark] #dash .grade.gF{color:#f87171}
+
 
 /* calendar */
 #dash .cal-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
@@ -195,7 +200,7 @@
  #dash *{transition:none!important;animation:none!important}
 }
 </style>
-</head>
+<script src="/log.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head>
 <body>
 <div id="dash" class="dw"></div>
 <script>

@@ -319,7 +319,7 @@ function writeDataUrl(dir, role, dataUrl) {
   return name;
 }
 
-export function openDatabase({ dbPath, dataDir, exportPath }) {
+export function openDatabase({ dbPath, dataDir, exportPath, onAudit }) {
   mkdirSync(dataDir, { recursive: true });
   const db = new DatabaseSync(dbPath, { enableForeignKeyConstraints: true });
   db.exec("PRAGMA foreign_keys = ON");
@@ -666,6 +666,7 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
     if (detail != null && typeof detail !== "string") {
       try { detail = JSON.stringify(detail); } catch { detail = String(detail); }
     }
+    const createdAt = e.createdAt || new Date().toISOString();
     stmt.insertAudit.run(
       e.schoolId == null ? null : String(e.schoolId),
       e.actorRole == null ? null : String(e.actorRole),
@@ -676,8 +677,23 @@ export function openDatabase({ dbPath, dataDir, exportPath }) {
       detail == null ? null : String(detail).slice(0, 4000),
       e.ip == null ? null : String(e.ip).slice(0, 200),
       e.userAgent == null ? null : String(e.userAgent).slice(0, 500),
-      e.createdAt || new Date().toISOString(),
+      createdAt,
     );
+    if (typeof onAudit === "function") {
+      try {
+        onAudit({
+          createdAt,
+          schoolId: e.schoolId == null ? null : String(e.schoolId),
+          actorRole: e.actorRole == null ? null : String(e.actorRole),
+          actorId: e.actorId == null ? null : String(e.actorId),
+          action: String(e.action || "unknown"),
+          outcome: String(e.outcome || "success"),
+          detail: detail == null ? null : String(detail).slice(0, 4000),
+          ip: e.ip == null ? null : String(e.ip).slice(0, 200),
+          userAgent: e.userAgent == null ? null : String(e.userAgent).slice(0, 500),
+        });
+      } catch {}
+    }
     return { ok: true };
   }
 

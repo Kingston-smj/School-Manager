@@ -3,10 +3,12 @@
 // Vercel Hobby cannot keep the SQLite file. Hosting the site there means
 // this schema on Postgres, reached only from the server.
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./db.mjs";
+import { createLogger, envFlag } from "./logger.mjs";
 
 function loadEnv(file) {
   if (!existsSync(file)) return;
@@ -30,12 +32,122 @@ const dbPath = join(dataDir, "school.db");
 const exportPath = process.env.SCHOOL_EXPORT || join(process.env.HOME || "", "Downloads/schmanager-export/blobs.json");
 const port = Number(process.env.PORT) || 3000;
 
-const data = openDatabase({ dbPath, dataDir, exportPath });
+const logDir = process.env.LOG_DIR || join(dataDir, "logs");
+const logLevel = process.env.LOG_LEVEL || "info";
+const logToFile = envFlag(process.env.LOG_TO_FILE, true);
+const logToStdout = envFlag(process.env.LOG_STDOUT, true);
+const logMaxBytes = Math.max(1024, Number(process.env.LOG_MAX_BYTES) || 5 * 1024 * 1024);
+const logKeep = Math.max(0, Number.isFinite(Number(process.env.LOG_KEEP)) ? Number(process.env.LOG_KEEP) : 5);
+
+const logger = createLogger({ name: "server", dir: logDir, file: "server.log", toFile: logToFile, toStdout: logToStdout, level: logLevel, maxBytes: logMaxBytes, keep: logKeep });
+const clientLogger = createLogger({ name: "client", dir: logDir, file: "client.log", toFile: logToFile, toStdout: logToStdout, level: "debug", maxBytes: logMaxBytes, keep: Math.max(1, logKeep) });
+
+process.on("uncaughtException", (error) => {
+  logger.error("uncaught_exception", { error: error && error.message, stack: error && error.stack });
+  process.exit(1);
+});
+process.on("unhandledRejection", (reason) => {
+  logger.error("unhandled_rejection", {
+    error: reason && reason.message ? reason.message : String(reason),
+    stack: reason && reason.stack ? reason.stack : undefined,
+  });
+});
+
+function parseDetail(detail) {
+  if (typeof detail !== "string") return detail;
+  try { return JSON.parse(detail); } catch { return detail; }
+}
+
+const data = openDatabase({
+  dbPath,
+  dataDir,
+  exportPath,
+  onAudit: (entry) => {
+    logger.log(entry.outcome === "success" ? "info" : "warn", "audit", {
+      created_at: entry.createdAt,
+      school: entry.schoolId,
+      actor_role: entry.actorRole,
+      actor_id: entry.actorId,
+      action: entry.action,
+      outcome: entry.outcome,
+      detail: parseDetail(entry.detail),
+      ip: entry.ip,
+      user_agent: entry.userAgent,
+    });
+  },
+});
 
 function send(res, status, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(body);
+}
+
+const CLIENT_LOG_KEYS = {
+  ts: 40, event: 80, page: 160, action: 80, method: 16, url: 240, request_id: 80,
+  message: 1000, stack: 4000, source: 240, error: 500, app_version: 40,
+  online: 8, status: 8, duration_ms: 16, line: 12, col: 12,
+};
+const CLIENT_LOG_LIMIT = 54 * 1024;
+const clientLogWindows = new Map();
+
+function clientLogRateLimited(key) {
+  const now = Date.now();
+  if (clientLogWindows.size > 2000) {
+    for (const [k, v] of clientLogWindows) if (now - v.start > 120000) clientLogWindows.delete(k);
+  }
+  let win = clientLogWindows.get(key);
+  if (!win || now - win.start > 60000) {
+    win = { start: now, count: 0 };
+    clientLogWindows.set(key, win);
+  }
+  win.count++;
+  return win.count > 120;
+}
+
+function clientLogValue(key, value) {
+  if (key === "status" || key === "line" || key === "col") {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  }
+  if (key === "duration_ms") {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.max(0, Math.min(3600000, n)) : 0;
+  }
+  if (key === "online") return value === true || value === "true" || value === 1 || value === "1";
+  const max = CLIENT_LOG_KEYS[key] || 200;
+  return String(value == null ? "" : value).slice(0, max);
+}
+
+function storeClientLog(payload, meta) {
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.entries)) {
+    return { status: 400, body: { error: "Bad client log payload" } };
+  }
+  const deviceId = String(payload.device_id == null ? "" : payload.device_id).trim().slice(0, 80);
+  const key = (meta.ip || "unknown") + "|" + (deviceId || "anon");
+  if (clientLogRateLimited(key)) return { status: 429, body: { error: "Too many log requests" } };
+  const entries = payload.entries.slice(0, 50);
+  let kept = 0;
+  for (const raw of entries) {
+    if (!raw || typeof raw !== "object") continue;
+    const event = String(raw.event == null ? "" : raw.event).trim().slice(0, 80);
+    if (!event) continue;
+    const level = ["debug", "info", "warn", "error"].includes(String(raw.level)) ? String(raw.level) : "info";
+    const fields = {
+      received_at: new Date().toISOString(),
+      device_id: deviceId || undefined,
+      ip: meta.ip || undefined,
+      user_agent: meta.userAgent || undefined,
+    };
+    for (const k of Object.keys(CLIENT_LOG_KEYS)) {
+      if (raw[k] !== undefined && raw[k] !== null && raw[k] !== "") fields[k] = clientLogValue(k, raw[k]);
+    }
+    if (raw.app_version === undefined && payload.app_version) fields.app_version = clientLogValue("app_version", payload.app_version);
+    if (raw.ts === undefined && payload.ts) fields.ts = clientLogValue("ts", payload.ts);
+    clientLogger.log(level, "client_event", fields);
+    kept++;
+  }
+  return { status: 200, body: { ok: true, kept } };
 }
 
 const AUDIT_ACTIONS = new Set([
@@ -139,6 +251,7 @@ function handle(body, meta) {
     return { status: 200, body: { ok: true } };
   }
   const user = data.authenticate(body);
+  if (user) m.actor = { role: user.role, id: user.subjectId || "" };
   if (body.a === "login") {
     if (!user) {
       data.logLoginFailure(body, m);
@@ -324,34 +437,122 @@ function serveStatic(req, res) {
   let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "");
   if (rel.endsWith("/") || rel === "") rel += "index.html";
   const file = normalize(join(publicDir, rel));
-  if (!file.startsWith(publicDir)) { res.writeHead(403); res.end("Forbidden"); return; }
-  if (!existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); res.end("Not found"); return; }
+  if (!file.startsWith(publicDir)) { res.writeHead(403); res.end("Forbidden"); return 403; }
+  if (!existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); res.end("Not found"); return 404; }
   res.writeHead(200, { "content-type": types[extname(file)] || "application/octet-stream" });
   res.end(readFileSync(file));
+  return 200;
+}
+
+async function readBodyLimited(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) {
+      const error = new Error("Body too large");
+      error.code = "BODY_TOO_LARGE";
+      try { req.resume(); } catch {}
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 createServer(async (req, res) => {
+  const requestId = randomUUID();
+  res.setHeader("x-request-id", requestId);
   const url = new URL(req.url, "http://127.0.0.1");
-  if (req.method === "POST" && (url.pathname === "/api" || url.pathname === "/api/lesson-background")) {
-    if (url.pathname === "/api/lesson-background") {
-      send(res, 503, { error: "Lesson generation is not set up yet" });
+  const started = process.hrtime.bigint();
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  const meta = { ip: forwarded || req.socket.remoteAddress || "", userAgent: req.headers["user-agent"] || "", requestId };
+  const elapsed = () => Math.round(Number(process.hrtime.bigint() - started) / 10000) / 100;
+  const outcomeOf = (status) => (status < 400 ? "success" : (status === 401 || status === 403 ? "denied" : "failed"));
+
+  try {
+    if (req.method === "POST" && url.pathname === "/api/client-log") {
+      let raw;
+      try {
+        raw = await readBodyLimited(req, CLIENT_LOG_LIMIT);
+      } catch (error) {
+        if (error && error.code === "BODY_TOO_LARGE") {
+          send(res, 413, { error: "Log payload too large" });
+          logger.warn("http_request", { request_id: requestId, method: "POST", path: url.pathname, action: "client-log", status: 413, outcome: "failed", duration_ms: elapsed(), ip: meta.ip, user_agent: meta.userAgent });
+          return;
+        }
+        throw error;
+      }
+      let payload;
+      try { payload = JSON.parse(raw || "{}"); }
+      catch {
+        send(res, 400, { error: "Bad request" });
+        logger.warn("http_request", { request_id: requestId, method: "POST", path: url.pathname, action: "client-log", status: 400, outcome: "failed", duration_ms: elapsed(), ip: meta.ip, user_agent: meta.userAgent });
+        return;
+      }
+      const result = storeClientLog(payload, meta);
+      send(res, result.status, result.body);
+      logger.debug("http_request", { request_id: requestId, method: "POST", path: url.pathname, action: "client-log", status: result.status, outcome: outcomeOf(result.status), duration_ms: elapsed(), ip: meta.ip, user_agent: meta.userAgent, kept: result.body && result.body.kept });
       return;
     }
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    let body;
-    try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); }
-    catch { send(res, 400, { error: "Bad request" }); return; }
-    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-    const meta = { ip: forwarded || req.socket.remoteAddress || "", userAgent: req.headers["user-agent"] || "" };
-    const result = handle(body, meta);
-    if (result.status === 401) await new Promise((r) => setTimeout(r, 400));
-    send(res, result.status, result.body);
-    return;
+    if (req.method === "POST" && url.pathname === "/api/lesson-background") {
+      send(res, 503, { error: "Lesson generation is not set up yet" });
+      logger.info("http_request", { request_id: requestId, method: "POST", path: url.pathname, action: "lesson-background", status: 503, outcome: "failed", duration_ms: elapsed(), ip: meta.ip, user_agent: meta.userAgent });
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/api") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      let body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); }
+      catch {
+        send(res, 400, { error: "Bad request" });
+        logger.warn("http_request", { request_id: requestId, method: "POST", path: url.pathname, action: "unknown", status: 400, outcome: "failed", error: "Bad request", duration_ms: elapsed(), ip: meta.ip, user_agent: meta.userAgent });
+        return;
+      }
+      const result = handle(body, meta);
+      if (result.status === 401) await new Promise((r) => setTimeout(r, 400));
+      send(res, result.status, result.body);
+      logger.info("http_request", {
+        request_id: requestId,
+        method: req.method,
+        path: url.pathname,
+        action: String(body && body.a == null ? "" : body.a).slice(0, 80),
+        status: result.status,
+        outcome: outcomeOf(result.status),
+        duration_ms: elapsed(),
+        ip: meta.ip,
+        user_agent: meta.userAgent,
+        role: meta.actor && meta.actor.role ? meta.actor.role : undefined,
+        actor_id: meta.actor && meta.actor.id ? meta.actor.id : undefined,
+        error: result.body && result.body.error ? String(result.body.error).slice(0, 200) : undefined,
+      });
+      return;
+    }
+    if (req.method === "GET" || req.method === "HEAD") {
+      const status = serveStatic(req, res);
+      if (status >= 400) {
+        logger.warn("http_request", { request_id: requestId, method: req.method, path: url.pathname, status, outcome: outcomeOf(status), duration_ms: elapsed(), ip: meta.ip, user_agent: meta.userAgent });
+      } else {
+        logger.debug("http_request", { request_id: requestId, method: req.method, path: url.pathname, status, outcome: "success", duration_ms: elapsed(), ip: meta.ip, user_agent: meta.userAgent });
+      }
+      return;
+    }
+    res.writeHead(405); res.end("Method not allowed");
+    logger.warn("http_request", { request_id: requestId, method: req.method, path: url.pathname, status: 405, outcome: "failed", duration_ms: elapsed(), ip: meta.ip, user_agent: meta.userAgent });
+  } catch (error) {
+    logger.error("request_error", { request_id: requestId, method: req.method, path: url.pathname, error: error && error.message, stack: error && error.stack });
+    if (!res.headersSent) send(res, 500, { error: "Server error", request_id: requestId });
+    else { try { res.end(); } catch {} }
   }
-  if (req.method === "GET" || req.method === "HEAD") { serveStatic(req, res); return; }
-  res.writeHead(405); res.end("Method not allowed");
 }).listen(port, "127.0.0.1", () => {
-  console.log("School Manager http://127.0.0.1:" + port + "/");
-  console.log("Database " + dbPath);
+  logger.info("startup", {
+    url: "http://127.0.0.1:" + port + "/",
+    port,
+    database: dbPath,
+    log_dir: logDir,
+    log_level: logLevel,
+    log_to_file: logToFile,
+    log_to_stdout: logToStdout,
+  });
 });

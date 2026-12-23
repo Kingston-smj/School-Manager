@@ -2,7 +2,9 @@
 <title>Attendance</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="favicon-32.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#047857"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <style>
 :root{--b:#047857;--b2:#059669;--bg:#f2f6f4;--cd:#fff;--tx:#18231e;--mu:#62736b;--bd:#dfe9e4;--no:#dc2626;--ok:#047857;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1713;--cd:#17221c;--tx:#eaf3ee;--mu:#93a79c;--bd:#26362d;--ok:#34d399}}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1713;--cd:#17221c;--tx:#eaf3ee;--mu:#93a79c;--bd:#26362d;--ok:#34d399;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1713;--cd:#17221c;--tx:#eaf3ee;--mu:#93a79c;--bd:#26362d;--ok:#34d399;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:calc(30px + env(safe-area-inset-bottom))}
 header{background:linear-gradient(135deg,var(--b),var(--b2));color:#fff;padding:calc(18px + env(safe-area-inset-top)) 18px 46px;display:flex;align-items:center;gap:12px;border-radius:0 0 28px 28px}
@@ -32,7 +34,7 @@ label{display:block;font-size:13px;color:var(--mu);margin:8px 0}label input,labe
 #sh textarea{width:100%;min-height:120px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:10px;resize:vertical}
 #sh .row>button{min-width:120px}button:disabled{opacity:.45}
 .cfg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cfg label{margin:0}
-</style></head><body>
+</style><script src="/log.js"></script><script>(function(){try{var c=localStorage.getItem('sm_theme'),d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',c==='dark'||((!c||c==='auto')&&d)?'dark':'light')}catch(e){}})();</script></head><body>
 <div id="app"></div><div id="t"></div>
 <script>
 const $=s=>document.querySelector(s),esc=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

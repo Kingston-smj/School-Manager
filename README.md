@@ -18,6 +18,17 @@ The server listens on `127.0.0.1` only. It needs a Node.js version that includes
 
 Copy `.env.example` to `.env` when you want to keep keys on this machine. The server reads `.env` at start. `.env` and `data/` are listed in `.gitignore`.
 
+## Logs
+
+Two local log files are written under `data/logs/`, one JSON object per line:
+
+- `server.log` — startup, API requests with request ids, security audit events (logins, failures, denied requests, admin changes), and server errors.
+- `client.log` — browser events forwarded from `public/log.js`: page views, JS errors, unhandled promise rejections, failed or slow API calls, and online/offline changes.
+
+`public/log.js` keeps a bounded copy on the device (`sm_client_log` in localStorage, last 300 entries). The admin Settings screen can download it with **Download device log**. Client entries are batched to `POST /api/client-log`, which validates, rate-limits, and writes them to `client.log`. Passwords, access codes, tokens, card numbers, names, marks, and request bodies are never written to either log.
+
+Both files rotate at 5 MB and keep 5 older files (`.1` to `.5`). Settings are in `.env.example`: `LOG_LEVEL`, `LOG_DIR`, `LOG_TO_FILE`, `LOG_STDOUT`, `LOG_MAX_BYTES`, `LOG_KEEP`. Logs also go to stdout as JSON so a hosted platform can collect them; on a serverless host where files are temporary, set `LOG_TO_FILE=0`.
+
 ## Database
 
 Records live in `data/school.db`. The server uses `node:sqlite`. Access codes are stored as hashes.
