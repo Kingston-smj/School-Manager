@@ -17,11 +17,13 @@ input,select,textarea,button{font:inherit;color:inherit;border:1px solid var(--b
 button{cursor:pointer;background:var(--cd);font-weight:600;width:auto}button.pri{background:linear-gradient(135deg,var(--b),var(--b2));color:#fff;border:0}button.sm{padding:6px 10px;font-size:13px}button:disabled{opacity:.6}
 label{display:block;font-size:13px;color:var(--mu);margin:8px 0}label input,label select,label textarea{margin-top:4px;color:var(--tx)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.row>*{flex:1;min-width:110px}.row>button{flex:0 0 auto}.row>label{margin:0}
-.rw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--bd)}.rw:last-child{border:0}.nm{font-weight:600;flex:1;min-width:0}
+.rw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--bd)}.rw:last-child{border:0}.nm{font-weight:600;flex:1;min-width:0;overflow-wrap:anywhere}
 .chips{display:flex;gap:6px;margin:0 0 8px}.chips button{flex:1;font-size:14px;padding:9px 12px}.chips button.on{background:var(--b);color:#fff;border-color:var(--b)}
 #m{display:none;position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:9;padding:calc(10px + env(safe-area-inset-top)) 12px 40px}#m .bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
 #t{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:20px;opacity:0;transition:.25s;z-index:20;pointer-events:none;max-width:90%;text-align:center}#t.on{opacity:1}
 .empty{text-align:center;padding:26px 18px}.empty h3{margin-bottom:6px}
+
+@media(max-width:400px){.rw{gap:6px}.rw>.stt{padding:3px 7px}.rw button.sm{padding:6px 6px}}
 
 /* ---------- printed lesson plan (A4) ---------- */
 .lpg{width:794px;height:1123px;background:#fff;color:#111;padding:44px 48px;font:12.5px/1.45 Georgia,'Times New Roman',serif;border:1px solid #d8ccd2;margin:0 auto 14px;overflow:hidden}
@@ -45,7 +47,7 @@ main.wide{max-width:1100px}
 @media(max-width:400px){.lg{display:none}}
 .stt{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
 .s-draft{background:#e5e7eb;color:#374151}.s-pending{background:#fef3c7;color:#92400e}.s-approved{background:#dcfce7;color:#166534}
-.sy{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;padding:6px 12px;border-radius:999px;font:700 12px system-ui,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.sy{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;padding:6px 12px;border-radius:999px;font:700 12px system-ui,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:1;visibility:visible;transition:opacity .25s,visibility .25s;pointer-events:none}.sy.hide{opacity:0;visibility:hidden}
 .sy:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px}
 .sy.loc{background:#b45309}.sy.ok{background:#15803D}.sy.ing{background:#0369a1}
 fieldset.fs{border:0;padding:0;margin:0;min-width:0}
@@ -150,10 +152,11 @@ const stampH=p=>{const s=set(),m=p.stamp||{};return `<div class="stm">${m.sig?`<
 /* ---------- cloud sync (offline first) ---------- */
 const api=(a,x)=>{const tk=TOKEN();return fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({a,s:SID()},tk?{token:tk}:{code:CODE()},x||{}))}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.error||'Server error ('+r.status+')'),{st:r.status,j});return j})};
 const slim=p=>({id:p.id,cls:p.cls,subject:p.subject,topic:p.topic,term:p.term,week:p.week,date:p.date,dur:p.dur,pupils:p.pupils,teacher:p.teacher,f:p.f,status:p.status});
-let stT;function sched(){clearTimeout(stT);stT=setTimeout(sync,1500)}
+let stT,syT;function sched(){clearTimeout(stT);stT=setTimeout(sync,1500)}
 function badge(){const e=$('#sy');if(!e)return;const n=P.plans.filter(p=>p.dirty).length;let c,t;
  if(SY.busy){c='sy ing';t='Syncing…'}else if(n||!navigator.onLine||!SY.ok){c='sy loc';t=n?'Saved locally · '+n+' waiting':'Saved locally'}else{c='sy ok';t='Synced to cloud'}
- e.className=c;e.textContent=t;e.title=c=='sy ok'?'Everything is saved on the server':'Your work is safe on this phone and will upload when the network returns'}
+ e.className=c;e.textContent=t;e.title=c=='sy ok'?'Everything is saved on the server':'Your work is safe on this phone and will upload when the network returns';
+ clearTimeout(syT);syT=setTimeout(()=>e.classList.add('hide'),2500)}
 async function sync(){if(SY.busy)return;if(!P.k||!CODE()||!navigator.onLine){SY.ok=0;return badge()}
  SY.busy=1;badge();let ch=0,sc=0;
  try{for(const p of P.plans.filter(x=>x.dirty&&!x.bad)){const v=p.up;

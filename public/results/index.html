@@ -14,7 +14,7 @@ button{cursor:pointer;background:var(--cd);font-weight:600;width:auto}button.pri
 label{display:block;font-size:13px;color:var(--mu);margin:8px 0}label input,label select,label textarea{margin-top:4px;color:var(--tx)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.row>*{flex:1;min-width:110px}.row>button{flex:0 0 auto}
 .rw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--bd)}.rw:last-child{border:0}
-.nm{font-weight:600;flex:1}.in{display:flex;gap:6px;align-items:center}.in input{width:66px;text-align:center;padding:9px 4px}.in select{width:104px}
+.nm{font-weight:600;flex:1;min-width:0;overflow-wrap:anywhere}.in{display:flex;gap:6px;align-items:center;min-width:0}.in input{width:66px;text-align:center;padding:9px 4px}.in select{width:104px}
 .pill{min-width:62px;text-align:center;font-weight:700;font-size:13px;background:var(--bg);border-radius:10px;padding:7px 6px}
 .hd2{display:flex;justify-content:flex-end;gap:6px;font-size:11px;color:var(--mu);padding-right:72px}.hd2 span{width:66px;text-align:center}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
@@ -36,6 +36,14 @@ nav button{flex:1;border:0;background:none;font-size:11px;color:var(--mu);displa
 .doc table.cm th{width:150px;background:#e8ecef;text-align:left}.doc table.cm td{text-align:left}.doc .kv{display:flex;justify-content:space-between;gap:8px;font-size:11.5px}
 .doc .sg{margin:6px 22px 14px;display:flex;justify-content:flex-end;min-height:30px}.doc .sg img{height:72px;max-width:220px;object-fit:contain}.doc .sg .ln{border-top:1px solid #333;width:190px;margin-top:34px}.doc .sg{align-items:center}.sw{position:relative;display:inline-block;line-height:0}.sw img.sig{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-5deg);width:auto;height:auto;max-width:66%;max-height:46%;object-fit:contain;z-index:2}.doc .sg .sw img.stp{height:104px;max-width:280px}.doc .sg img.sig1{height:58px;max-width:200px}
 .pdfmode .doc{min-height:1139px;margin:0;border:0;display:flex;flex-direction:column;justify-content:space-between}.doc>*{flex:0 0 auto}
+@media(max-width:480px){
+ .rw.sc{flex-wrap:wrap;gap:8px 10px}
+ .rw.sc>.in{flex:1 1 100%;justify-content:flex-end}
+ .in input,.in select{width:auto;flex:1;min-width:0}
+ .pill{flex:0 0 auto}
+ .hd2{padding-right:74px}.hd2 span{flex:1;width:auto;min-width:0}
+ .card label>span{min-width:0;overflow-wrap:anywhere}
+}
 @media print{body>*:not(#m){display:none!important}#m{position:static;display:block!important;padding:0}.bar{display:none}#m .doc{zoom:1;width:100%;border:0;page-break-after:always}@page{margin:8mm}}
 
 /* school tools */
@@ -155,7 +163,7 @@ V.scores=()=>{const cs=Object.keys(S.cls).filter(c=>subs(c).some(j=>tok(c,j)));i
  if(!cs.includes(S.sc_c))S.sc_c=cs[0];const J=subs(S.sc_c).filter(j=>tok(S.sc_c,j));if(!J.includes(S.sc_s))S.sc_s=J[0];const g=isG(S.sc_s),P=S.pupils.filter(p=>p.cls==S.sc_c),gl=[...new Set(gs().map(x=>x.g))];
  return `<div class="card"><label style="margin-top:0">Class<select onchange="S.sc_c=this.value;render()">${opts(cs,S.sc_c)}</select></label><div class="chips">${J.map((j,i)=>`<button class="${j==S.sc_s?'on':''}" onclick="S.sc_s=S.sc_s=JSON.parse(this.dataset.j);render()" data-j="${esc(JSON.stringify(j))}">${esc(j)}</button>`).join('')}</div>
  ${g?`<p class="mu">Grade-only subject: pick a grade for each pupil.</p>`:`<div class="hd2"><span>CA /${S.set.c1}</span><span>Exam /${S.set.ex}</span></div>`}
- ${P.map(p=>{const a=get(p.id,S.sc_s)||['','',''],jj=esc(S.sc_s).replace(/'/g,"\\'");const grd=TCH?`<select disabled><option value="">–</option>${opts(gl,gradeOf(a))}</select>`:`<select onchange="put('${p.id}','${jj}',0,this.value)"><option value="">–</option>${opts(gl,gradeOf(a))}</select>`,num=TCH?`<input type="number" inputmode="decimal" placeholder="CA" value="${a[0]}" disabled readonly><input type="number" inputmode="decimal" placeholder="Exam" value="${a[2]}" disabled readonly><span class="pill" id="p_${p.id}">${pill(a)}</span>`:`<input type="number" inputmode="decimal" placeholder="CA" value="${a[0]}" oninput="ent('${p.id}',0,this)"><input type="number" inputmode="decimal" placeholder="Exam" value="${a[2]}" oninput="ent('${p.id}',2,this)"><span class="pill" id="p_${p.id}">${pill(a)}</span>`;return `<div class="rw">${TCH?'':`<label class="cam">${S.img[p.id]?`<img class="av" src="${S.img[p.id]}" alt="">`:'📷'}<input type="file" accept="image/*" onchange="tPhoto('${p.id}',this)"></label>`}<div class="nm">${esc(p.name)}</div><div class="in">${g?grd:num}</div></div>`}).join('')||'<p class="mu">No pupils in this class yet.</p>'}</div>`};
+ ${P.map(p=>{const a=get(p.id,S.sc_s)||['','',''],jj=esc(S.sc_s).replace(/'/g,"\\'");const grd=TCH?`<select disabled><option value="">–</option>${opts(gl,gradeOf(a))}</select>`:`<select onchange="put('${p.id}','${jj}',0,this.value)"><option value="">–</option>${opts(gl,gradeOf(a))}</select>`,num=TCH?`<input type="number" inputmode="decimal" placeholder="CA" value="${a[0]}" disabled readonly><input type="number" inputmode="decimal" placeholder="Exam" value="${a[2]}" disabled readonly><span class="pill" id="p_${p.id}">${pill(a)}</span>`:`<input type="number" inputmode="decimal" placeholder="CA" value="${a[0]}" oninput="ent('${p.id}',0,this)"><input type="number" inputmode="decimal" placeholder="Exam" value="${a[2]}" oninput="ent('${p.id}',2,this)"><span class="pill" id="p_${p.id}">${pill(a)}</span>`;return `<div class="rw sc">${TCH?'':`<label class="cam">${S.img[p.id]?`<img class="av" src="${S.img[p.id]}" alt="">`:'📷'}<input type="file" accept="image/*" onchange="tPhoto('${p.id}',this)"></label>`}<div class="nm">${esc(p.name)}</div><div class="in">${g?grd:num}</div></div>`}).join('')||'<p class="mu">No pupils in this class yet.</p>'}</div>`};
 const pill=a=>{const t=tot(a);return t==null?'–':t+' · '+gr(t).g};
 function ent(pid,i,el){const mx=i==0?+S.set.c1:+S.set.ex;if(+el.value>mx)el.value=mx;put(pid,S.sc_s,i,el.value);$('#p_'+pid).textContent=pill(get(pid,S.sc_s))}
 /* ---------- pupils ---------- */
