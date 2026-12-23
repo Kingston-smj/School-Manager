@@ -127,8 +127,8 @@
 #dash .absent .chip{font-size:10.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 
 /* progress */
-#dash .big-amt{display:flex;align-items:baseline;gap:7px;margin-bottom:9px}
-#dash .big-amt b{font-size:25px;letter-spacing:-.035em}
+#dash .big-amt{display:flex;align-items:baseline;gap:7px;margin-bottom:9px;flex-wrap:wrap}
+#dash .big-amt b{font-size:25px;letter-spacing:-.035em;overflow-wrap:anywhere}
 #dash .big-amt span{font-size:12.5px;color:var(--d-mu);font-weight:600}
 #dash .bar{height:9px;border-radius:999px;background:var(--d-ring);overflow:hidden}
 #dash .bar>i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--d-ac),var(--d-ac2));min-width:2px;transition:width .4s ease}
@@ -186,7 +186,7 @@
  #dash{padding:14px 12px calc(30px + env(safe-area-inset-bottom))}
  #dash .grid,#dash .grid.even{grid-template-columns:1fr}
  #dash .hero{padding:18px 16px;border-radius:20px}
- #dash .hero-right{flex-direction:row;align-items:center;margin-left:0;width:100%;justify-content:space-between}
+ #dash .hero-right{flex-direction:row;flex-wrap:wrap;align-items:center;margin-left:0;width:100%;justify-content:space-between}
  #dash .hero-date{text-align:left}
  #dash .stat{padding:12px}
  #dash .stat-value{font-size:20px}
@@ -690,7 +690,7 @@
       return card('Report snapshot',emptyState('📊','No scores published yet','Scores entered by the school for this term will appear here.'),linkBtn('Open results','results'));
     }
     var shown=snap.rows.slice(0,8);
-    var body='<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'
+    var body='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px">'
       +'<span class="chip good">Average '+(snap.avg!=null?snap.avg.toFixed(1)+'%':'—')+'</span>'
       +'<span class="chip">'+(R.set.term||'Term')+' · '+(R.set.session||'')+'</span></div>'
       +shown.map(subjectRow).join('');
